@@ -203,8 +203,12 @@ table.rels{width:100%;border-collapse:collapse;font-size:14px}
   function size(b){ return b >= 1073741824 ? (b/1073741824).toFixed(2) + 'GB' : Math.round(b/1048576) + 'MB'; }
   function num(n){ return n.toLocaleString('ko-KR'); }
   function idOf(r){ return 'v-' + String(r.tag_name || r.id).replace(/[^\w.-]/g, ''); }
-  function osOf(a){ return /mac|darwin|osx/i.test(a.name) ? 'mac' : /win/i.test(a.name) ? 'windows' : ''; }
-  function pick(r, os){ return (r.assets || []).filter(function(a){ return osOf(a) === os && /\.(zip|dmg|exe|msi)$/i.test(a.name); })[0]; }
+  function osOf(a){ return /mac|darwin|osx|\.dmg$/i.test(a.name) ? 'mac' : /win|\.(exe|msi)$/i.test(a.name) ? 'windows' : ''; }
+  // 설치 파일이 있으면 그것을, 없는 옛 판은 zip을 고른다.
+  function pick(r, os){
+    var list = (r.assets || []).filter(function(a){ return osOf(a) === os && /\.(zip|dmg|exe|msi)$/i.test(a.name); });
+    return list.filter(function(a){ return !/\.zip$/i.test(a.name); })[0] || list[0];
+  }
   function when(r){ return r.published_at || r.created_at; }
 
   /* ---------- data: GitHub Releases (10분 캐시) or ?demo=1 ---------- */
@@ -267,7 +271,7 @@ table.rels{width:100%;border-collapse:collapse;font-size:14px}
       (sum ? '<div class="sum"><ul>' + sum + '</ul></div>' : '') +
       '<a class="more-notes px" href="#' + idOf(latest) + '" data-open="' + idOf(latest) + '">바뀐 점 전부 보기 →</a></div>' +
       '<div class="dl-col">' + (bigBtn(my) + bigBtn(other, 'alt') || '<div class="other px">이 판에는 받을 파일이 없어요.</div>') +
-      '<div class="other px">압축을 풀고 실행 · 막히면 <a href="support.html#install" style="color:var(--ember)">설치 도움말</a></div></div>' +
+      '<div class="other px">받아서 설치 · 막히면 <a href="support.html#install" style="color:var(--ember)">설치 도움말</a></div></div>' +
       '</div></div></section>';
 
     // 숫자

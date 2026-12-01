@@ -17,7 +17,7 @@
 `d1~5.mp4/.jpg`=예전 제자 클립을 바탕 그림 rect 자리에 합성해 앞뒤 왕복 반복(원본 도구는 지웠다), `p1~5.jpg`=같은 바탕의 캐릭터 부분. 게임 파일은 여기에 두지 않고 **GitHub Releases**에 올린다
 (파일 하나 2GB까지 무료, 저장소가 공개라 로그인 없이 받힘).
 
-버튼은 `https://github.com/nanjjang/algorithm_game/releases/latest/download/Wizard-Windows.zip` 같은
+버튼은 `https://github.com/nanjjang/algorithm_game/releases/latest/download/Wizard-Setup.exe` 같은
 "가장 최근 릴리스" 고정 주소를 가리키므로, 새 버전을 올려도 페이지는 고칠 필요가 없다.
 접속한 사람의 OS(Windows/macOS)를 알아서 큰 버튼에 띄우고, 휴대폰이면 "PC에서 받아 주세요"를 보여 준다.
 
@@ -29,7 +29,8 @@ Unity에서 Windows·macOS 빌드를 `solo/Builds/Windows`, `solo/Builds/macOS`�
 solo/Tools/release-download.sh v1.0.0 "첫 공개 버전"
 ```
 
-zip을 새로 만들 때 `.DS_Store`와 `*_BurstDebugInformation_DoNotShip` 폴더는 뺀다.
+스크립트는 `solo/Tools/installer/make-installers.sh`로 `Wizard-Setup.exe`와 `Wizard.dmg`를 만들어 올린다
+(`brew install makensis` 필요, macOS에서 실행). `.DS_Store`와 `*_BurstDebugInformation_DoNotShip` 폴더는 뺀다.
 
 ## 2. 페이지 올리기 (한 번)
 

@@ -19,3 +19,9 @@ appsettings.Local.json
 CLAUDE.md
 docs/dev/agent-config/
 solo/mono_crash.*.json
+
+# wrangler files
+.wrangler
+.dev.vars*
+!.dev.vars.example
+!.env.example

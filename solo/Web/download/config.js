@@ -3,8 +3,8 @@
 window.DOWNLOAD_CONFIG = {
   repo: "nanjjang/algorithm_game",
   files: {
-    windows: "Wizard-Windows.zip",
-    mac: "Wizard-macOS.zip",
+    windows: "Wizard-Setup.exe",
+    mac: "Wizard.dmg",
   },
   // 다른 곳(맥미니, R2 등)에 올렸으면 여기 전체 주소를 넣는다. 비워 두면 GitHub Releases를 쓴다.
   overrideUrls: {
@@ -12,5 +12,5 @@ window.DOWNLOAD_CONFIG = {
     mac: "",
   },
   // 고객센터 1:1 문의를 받을 메일 주소. 비워 두면 문의 양식이 "준비 중"으로 보인다.
-  supportEmail: "",
+  supportEmail: "support@yoonjunseo.com",
 };

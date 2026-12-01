@@ -265,20 +265,20 @@
       <div class="app-icon reveal"><img src="assets/icon-256.jpg" width="256" height="256" alt="게임 아이콘" loading="lazy"></div>
       <div class="head px reveal">무료 · 결제 없음</div>
       <h2 class="title px-b reveal d1">탑 밖으로 나설 시간</h2>
-      <p class="sub reveal d1">압축을 풀고 바로 실행하세요.</p>
+      <p class="sub reveal d1">설치 파일을 받아 바로 시작하세요.</p>
     </div>
     <div class="plats">
       <div class="plat board corners reveal d1" data-card="windows">
         <div class="inner">
           <div class="os px-b"><span data-icon="windows"></span>Windows<span class="tag px">내 컴퓨터</span></div>
-          <ul><li>Windows 10 / 11 · 64비트</li><li data-size="windows">ZIP 파일</li></ul>
+          <ul><li>Windows 10 / 11 · 64비트</li><li data-size="windows">설치 파일 (.exe)</li></ul>
           <a class="pbtn px-b" data-dl="windows" href="#">Windows용 받기</a>
         </div>
       </div>
       <div class="plat board corners reveal d2" data-card="mac">
         <div class="inner">
           <div class="os px-b"><span data-icon="mac"></span>macOS<span class="tag px">내 컴퓨터</span></div>
-          <ul><li>macOS 12 이상 · Apple 실리콘 / Intel</li><li data-size="mac">ZIP 파일</li></ul>
+          <ul><li>macOS 12 이상 · Apple 실리콘 / Intel</li><li data-size="mac">설치 이미지 (.dmg)</li></ul>
           <a class="pbtn px-b" data-dl="mac" href="#">macOS용 받기</a>
         </div>
       </div>
@@ -316,7 +316,7 @@
         Object.keys(S.config.files).forEach(function(k){
           if (as.name !== S.config.files[k]) return;
           var el = document.querySelector('[data-size="'+k+'"]');
-          if (el) el.textContent = 'ZIP · ' + (as.size/1073741824 >= 1 ? (as.size/1073741824).toFixed(2)+'GB' : Math.round(as.size/1048576)+'MB') + ' · ' + (rel.name || rel.tag_name);
+          if (el) el.textContent = (k === 'mac' ? 'DMG' : 'EXE') + ' · ' + (as.size/1073741824 >= 1 ? (as.size/1073741824).toFixed(2)+'GB' : Math.round(as.size/1048576)+'MB') + ' · ' + (rel.name || rel.tag_name);
         });
       });
     }).catch(function(){});

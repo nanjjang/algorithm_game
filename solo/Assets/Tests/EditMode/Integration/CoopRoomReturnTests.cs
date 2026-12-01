@@ -277,6 +277,12 @@ namespace Wizard.Solo.Tests.Integration
             }
         }
 
+        /// <summary>비밀번호 해시(따로 스레드)가 끝나고 답이 나갈 때까지.</summary>
+        void WaitJobs()
+        {
+            for (int i = 0; i < 2000 && _server.PendingJobs > 0; i++) { System.Threading.Thread.Sleep(2); _server.Tick(); }
+        }
+
         LoopbackPipe Authed(string name, bool register, long id = 0)
         {
             LoopbackPipe.CreatePair(out var serverEnd, out var clientEnd);
@@ -286,6 +292,7 @@ namespace Wizard.Solo.Tests.Integration
             m.Str(new string('k', 40) + name);
             clientEnd.Send(m.ToArray());
             Ticks(2);
+            WaitJobs();
             return clientEnd;
         }
 

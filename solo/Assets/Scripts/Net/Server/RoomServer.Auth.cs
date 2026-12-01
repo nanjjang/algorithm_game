@@ -28,6 +28,80 @@ namespace Wizard.Solo.Net
 
         /// <summary>계정 일이 걸려 있는 연결 수(테스트가 기다릴 때).</summary>
         public int PendingJobs => _jobs.Count;
+        /// <summary>한꺼번에 걸 수 있는 계정 일. 넘으면 잠시 뒤 다시 하라고 답한다.</summary>
+        public const int MaxJobs = 32, BusyWaitSeconds = 5;
+
+        // ------------------------------------------------------------ IP별·전체 상한
+
+        /// <summary>정한 시간 안의 횟수를 세는 창.</summary>
+        sealed class RateWindow
+        {
+            readonly int _max;
+            readonly long _span;
+            readonly Dictionary<string, List<long>> _hits = new Dictionary<string, List<long>>();
+
+            public RateWindow(int max, TimeSpan span) { _max = max; _span = span.Ticks; }
+
+            /// <summary>더 해도 되면 0, 아니면 남은 초. key가 null(IP를 모르는 통로)이면 세지 않는다.</summary>
+            public int WaitSeconds(string key, long now)
+            {
+                if (key == null || !_hits.TryGetValue(key, out var l)) return 0;
+                l.RemoveAll(t => now - t >= _span);
+                if (l.Count < _max) return 0;
+                return Math.Max(1, (int)Math.Ceiling((l[0] + _span - now) / (double)TimeSpan.TicksPerSecond));
+            }
+
+            public void Add(string key, long now)
+            {
+                if (key == null) return;
+                if (!_hits.TryGetValue(key, out var l))
+                {
+                    if (_hits.Count >= 10_000) Prune(now);
+                    _hits[key] = l = new List<long>();
+                }
+                l.Add(now);
+            }
+
+            /// <summary>먼저 센 것을 하나 되돌린다(성공한 로그인).</summary>
+            public void Undo(string key)
+            {
+                if (key != null && _hits.TryGetValue(key, out var l) && l.Count > 0) l.RemoveAt(l.Count - 1);
+            }
+
+            void Prune(long now)
+            {
+                var old = new List<string>();
+                foreach (var kv in _hits) { kv.Value.RemoveAll(t => now - t >= _span); if (kv.Value.Count == 0) old.Add(kv.Key); }
+                foreach (var k in old) _hits.Remove(k);
+            }
+        }
+
+        readonly RateWindow _failsByAddress = new RateWindow(30, TimeSpan.FromMinutes(10));
+        readonly RateWindow _failsByEmail = new RateWindow(50, TimeSpan.FromHours(1));
+        readonly RateWindow _signupsByAddress = new RateWindow(10, TimeSpan.FromHours(1));
+        readonly RateWindow _signupsAll = new RateWindow(200, TimeSpan.FromHours(1));
+        readonly RateWindow _mailByAddress = new RateWindow(10, TimeSpan.FromHours(1));
+
+        static string AddressOf(INetPipe pipe) => (pipe as IRemotePipe)?.RemoteAddress;
+
+        /// <summary>가입 하나를 센다. 넘었으면 남은 초(세지 않는다).</summary>
+        int TakeSignup(INetPipe pipe)
+        {
+            long now = DateTime.UtcNow.Ticks;
+            string address = AddressOf(pipe);
+            int wait = Math.Max(_signupsByAddress.WaitSeconds(address, now), _signupsAll.WaitSeconds(string.Empty, now));
+            if (wait > 0) return wait;
+            _signupsByAddress.Add(address, now);
+            _signupsAll.Add(string.Empty, now);
+            return 0;
+        }
+
+        bool Busy(INetPipe pipe)
+        {
+            if (_jobs.Count < MaxJobs) return false;
+            Fail(pipe, AuthError.Throttled, BusyWaitSeconds);
+            return true;
+        }
 
         void StartJob(INetPipe pipe, Action work, Action finish)
         {
@@ -151,8 +225,14 @@ namespace Wizard.Solo.Net
                         string email = r.Str(), pw = r.Str();
                         if (!Secure(pipe)) { Fail(pipe, AuthError.NotSecure); return true; }
                         long now = DateTime.UtcNow.Ticks;
-                        int wait = Accounts.ThrottleSeconds(email, now);
+                        string address = AddressOf(pipe), mailKey = AccountStore.EmailKey(email), key = AccountStore.LoginKey(email, address);
+                        int wait = Math.Max(Accounts.ThrottleSeconds(key, now), Math.Max(_failsByAddress.WaitSeconds(address, now), _failsByEmail.WaitSeconds(mailKey, now)));
                         if (wait > 0) { Fail(pipe, AuthError.Throttled, wait); return true; }
+                        if (Busy(pipe)) return true;
+                        // 해시를 계산하기 전에 틀림으로 센다: 한꺼번에 많이 보내도 제한을 지나치지 못한다.
+                        Accounts.LoginFailed(key, now);
+                        _failsByAddress.Add(address, now);
+                        _failsByEmail.Add(mailKey, now);
                         var rec = Accounts.FindByEmail(email);
                         bool has = rec != null && !string.IsNullOrEmpty(rec.PwHash);
                         // 없는 계정도 같은 일을 해서 걸리는 시간으로 알아내지 못하게 한다.
@@ -161,8 +241,10 @@ namespace Wizard.Solo.Net
                         bool ok = false;
                         StartJob(pipe, () => { var h = AccountStore.HashPassword(pw, salt, iter); ok = want != null && AccountStore.SameHash(h, want); }, () =>
                         {
-                            if (!ok || Accounts.Peek(rec.Id) != rec) { Accounts.LoginFailed(email, DateTime.UtcNow.Ticks); Fail(pipe, AuthError.WrongLogin); return; }
-                            Accounts.LoginSucceeded(email);
+                            if (!ok || Accounts.Peek(rec.Id) != rec) { Accounts.LoginFailureSettled(key, DateTime.UtcNow.Ticks); Fail(pipe, AuthError.WrongLogin); return; }
+                            Accounts.LoginSucceeded(key);
+                            _failsByAddress.Undo(address);
+                            _failsByEmail.Undo(mailKey);
                             LoggedIn(pipe, rec, "email login");
                         });
                         return true;
@@ -173,6 +255,9 @@ namespace Wizard.Solo.Net
                         if (!Secure(pipe)) { Fail(pipe, AuthError.NotSecure); return true; }
                         var check = Accounts.CheckEmailSignup(email, pw, name);
                         if (check != AccountStore.SignupResult.Ok) { Fail(pipe, ErrorOf(check)); return true; }
+                        if (Busy(pipe)) return true;
+                        int wait = TakeSignup(pipe);
+                        if (wait > 0) { Fail(pipe, AuthError.Throttled, wait); return true; }
                         string salt = AccountStore.NewSalt(), hash = null;
                         StartJob(pipe, () => hash = AccountStore.HashPassword(pw, salt, AccountStore.PasswordIterations), () =>
                         {
@@ -188,6 +273,7 @@ namespace Wizard.Solo.Net
                         if (!Secure(pipe)) { Fail(pipe, AuthError.NotSecure); return true; }
                         var g = Google;
                         if (g == null || string.IsNullOrEmpty(g.ClientId)) { Fail(pipe, AuthError.GoogleOff); return true; }
+                        if (Busy(pipe)) return true;
                         GoogleIdentity who = null;
                         StartJob(pipe, () => who = g.Exchange(code, verifier, redirect), () =>
                         {
@@ -223,6 +309,8 @@ namespace Wizard.Solo.Net
                         }
                         var existing = Accounts.FindByGoogle(t.Who.Sub);
                         if (existing != null) { _tickets.Remove(ticket); LoggedIn(pipe, existing, "google login"); return true; }
+                        int wait = TakeSignup(pipe);
+                        if (wait > 0) { Fail(pipe, AuthError.Throttled, wait, close: false); return true; }
                         var res = Accounts.CreateGoogleAccount(t.Who.Sub, t.Who.Email, t.Who.EmailVerified, name, out var rec);
                         if (res == AccountStore.SignupResult.BadName || res == AccountStore.SignupResult.NameTaken) { Fail(pipe, ErrorOf(res), 0, close: false); return true; }
                         if (res != AccountStore.SignupResult.Ok) { Fail(pipe, ErrorOf(res)); return true; }
@@ -238,8 +326,11 @@ namespace Wizard.Solo.Net
                         if (!RecoveryMailEnabled || mailer == null || !mailer.Enabled) { Fail(pipe, AuthError.MailOff); return true; }
                         if (!AccountStore.IsValidEmail(email)) { Fail(pipe, AuthError.BadEmail); return true; }
                         long now = DateTime.UtcNow.Ticks;
-                        int wait = Accounts.RecoveryWaitSeconds(email, now);
+                        string address = AddressOf(pipe);
+                        int wait = Math.Max(Accounts.RecoveryWaitSeconds(email, now), _mailByAddress.WaitSeconds(address, now));
                         if (wait > 0) { Fail(pipe, AuthError.Throttled, wait); return true; }
+                        if (Busy(pipe)) return true;
+                        _mailByAddress.Add(address, now);
                         string code = Accounts.BeginRecovery(email, now);
                         long accountId = code != null ? Accounts.FindByEmail(email).Id : 0;
                         string to = email.Trim();
@@ -261,7 +352,12 @@ namespace Wizard.Solo.Net
                         if (!Secure(pipe)) { Fail(pipe, AuthError.NotSecure); return true; }
                         if (!RecoveryMailEnabled) { Fail(pipe, AuthError.MailOff); return true; }
                         if (!AccountStore.IsValidPassword(pw, email)) { Fail(pipe, AuthError.WeakPassword); return true; }
-                        if (!Accounts.ConfirmRecoveryCode(email, code, DateTime.UtcNow.Ticks)) { Fail(pipe, AuthError.BadCode); return true; }
+                        if (Busy(pipe)) return true; // 코드를 쓰기 전에
+                        long now = DateTime.UtcNow.Ticks;
+                        string address = AddressOf(pipe);
+                        int wait = _failsByAddress.WaitSeconds(address, now);
+                        if (wait > 0) { Fail(pipe, AuthError.Throttled, wait); return true; }
+                        if (!Accounts.ConfirmRecoveryCode(email, code, now)) { _failsByAddress.Add(address, now); Fail(pipe, AuthError.BadCode); return true; }
                         var rec = Accounts.FindByEmail(email);
                         if (rec == null) { Fail(pipe, AuthError.BadCode); return true; }
                         string salt = AccountStore.NewSalt(), hash = null;

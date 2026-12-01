@@ -158,6 +158,119 @@ namespace Wizard.Solo.Tests.Integration
             Assert.AreEqual(AuthError.WrongLogin, Await(OnlineAuth.EmailLogin(_k.Db, "nobody@example.com", "whatever password")).Error);
         }
 
+        // ------------------------------------------------------------ 서버 한도
+
+        static byte[] LastReply(INetPipe p)
+        {
+            byte[] last = null;
+            while (p.TryReceive(out var d)) last = d;
+            return last;
+        }
+
+        [Test]
+        public void Throttle_IsPerAddress_OwnerIsNotLockedOut()
+        {
+            var st = new AccountStore((string)null);
+            long now = DateTime.UtcNow.Ticks;
+            string attacker = AccountStore.LoginKey("a@example.com", "10.0.0.1");
+            for (int i = 0; i < 20; i++) st.LoginFailed(attacker, now);
+            Assert.Greater(st.ThrottleSeconds(attacker, now), 0);
+            Assert.AreEqual(0, st.ThrottleSeconds(AccountStore.LoginKey("a@example.com", "10.0.0.2"), now));
+            st.ClearThrottle("A@example.com");
+            Assert.AreEqual(0, st.ThrottleSeconds(attacker, now));
+        }
+
+        [Test]
+        public void Email_SimultaneousTries_AreCountedBeforeHashing()
+        {
+            using (var k = new IntegrationKit())
+            {
+                var server = new RoomServer(k.Db, null, 7) { AllowInsecureAuth = true };
+                var clients = new List<LoopbackPipe>();
+                for (int i = 0; i < 12; i++)
+                {
+                    LoopbackPipe.CreatePair(out var serverEnd, out var clientEnd);
+                    server.Accept(serverEnd);
+                    var m = new NetWriter(NetMsg.EmailLogin);
+                    m.Str("many@example.com"); m.Str("guess number " + i);
+                    clientEnd.Send(m.ToArray());
+                    clients.Add(clientEnd);
+                }
+                server.Tick();
+                Assert.LessOrEqual(server.PendingJobs, 5, "five tries reach the hash, the rest are refused");
+            }
+        }
+
+        [Test]
+        public void DeviceRegister_IsLimited_PerAddress()
+        {
+            using (var k = new IntegrationKit())
+            {
+                var server = new RoomServer(k.Db, null, 7);
+                var listener = new TcpPipeListener(0, bindAll: false);
+                try
+                {
+                    var errors = new List<AuthError>();
+                    int made = 0;
+                    for (int i = 0; i < 11; i++)
+                    {
+                        var c = TcpPipe.Connect("127.0.0.1", listener.Port);
+                        var m = new NetWriter(NetMsg.Register);
+                        m.Str("가입" + i); m.Str(new string('k', 40) + i);
+                        c.Send(m.ToArray());
+                        byte[] reply = null;
+                        for (int t = 0; t < 2000 && reply == null; t++)
+                        {
+                            INetPipe p = listener.Poll();
+                            if (p != null) server.Accept(p);
+                            server.Tick();
+                            Thread.Sleep(2);
+                            reply = LastReply(c);
+                        }
+                        Assert.IsNotNull(reply);
+                        if ((NetMsg)reply[0] == NetMsg.AuthOk) made++;
+                        else { var r = new NetReader(reply); r.Byte(); errors.Add((AuthError)r.Byte()); }
+                        c.Close();
+                    }
+                    Assert.AreEqual(10, made);
+                    CollectionAssert.AreEqual(new[] { AuthError.Throttled }, errors);
+                }
+                finally { listener.Stop(); }
+            }
+        }
+
+        [Test]
+        public void Listener_LimitsConnections_MessageSize_AndRate()
+        {
+            var listener = new TcpPipeListener(0, bindAll: false);
+            var clients = new List<TcpPipe>();
+            var accepted = new List<TcpPipe>();
+            try
+            {
+                for (int i = 0; i < NetLimits.MaxConnectionsPerAddress + 4; i++) clients.Add(TcpPipe.Connect("127.0.0.1", listener.Port));
+                for (int t = 0; t < 200; t++) { var p = listener.Poll(); if (p != null) accepted.Add(p); Thread.Sleep(1); }
+                Assert.AreEqual(NetLimits.MaxConnectionsPerAddress, accepted.Count);
+
+                for (int i = 0; i < NetLimits.MessageBurst * 3; i++) clients[0].Send(new byte[] { 1 });
+                Thread.Sleep(50);
+                int got = 0;
+                while (got < NetLimits.MessageBurst * 3 && accepted[0].TryReceive(out _)) got++;
+                Assert.GreaterOrEqual(got, 1);
+                Assert.Less(got, NetLimits.MessageBurst * 2, "one drain is bounded");
+
+                // 머리(길이)만 보고 끊는다.
+                clients[1].Send(new byte[NetLimits.ClientMessageBytes + 1]);
+                for (int t = 0; t < 200 && accepted[1].Connected; t++) { accepted[1].TryReceive(out _); Thread.Sleep(1); }
+                Assert.IsFalse(accepted[1].Connected);
+            }
+            finally
+            {
+                foreach (var c in clients) c?.Close();
+                foreach (var p in accepted) p.Close();
+                listener.Stop();
+            }
+        }
+
         [Test]
         public void Password_IsRefused_OnPlainConnection()
         {

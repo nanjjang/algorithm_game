@@ -27,7 +27,7 @@ namespace Wizard.Solo.Net
     /// 받은 메시지는 큐에 쌓이고 TryReceive가 꺼낸다(게임 루프는 막히지 않는다). 클라이언트는 서버 인증서를 이름이 아니라
     /// SHA-256 지문(핀)으로 확인한다: 맥미니가 스스로 만든 인증서를 쓰고, 지문은 Online.json의 tls_pins에 둔다.
     /// </summary>
-    public sealed class TlsPipe : INetPipe, ISecurePipe
+    public sealed class TlsPipe : INetPipe, ISecurePipe, IRemotePipe
     {
         readonly Socket _socket;
         SslStream _ssl;
@@ -39,6 +39,11 @@ namespace Wizard.Solo.Net
         int _disposed;
         readonly ManualResetEventSlim _writerDone = new ManualResetEventSlim(false);
 
+        int _maxMessage = TcpPipe.MaxMessageBytes;
+        int _inboxBytes;
+        ReceiveBudget _budget;
+
+        public string RemoteAddress { get; }
         public bool IsSecure => true;
         public bool Connected => !_closed;
         /// <summary>서버 쪽: 손잡기가 끝났다(리스너가 이것을 보고 내준다).</summary>
@@ -48,6 +53,7 @@ namespace Wizard.Solo.Net
         {
             _socket = s;
             _socket.NoDelay = true;
+            RemoteAddress = NetLimits.AddressOf(s);
         }
 
         /// <summary>인증서 DER의 SHA-256(소문자 16진).</summary>
@@ -107,7 +113,7 @@ namespace Wizard.Solo.Net
         /// <summary>서버 쪽: 받은 소켓에서 손잡기를 따로 스레드로 시작한다. 끝나면 Ready.</summary>
         internal static TlsPipe Accept(Socket s, X509Certificate2 cert, int handshakeTimeoutMs)
         {
-            var pipe = new TlsPipe(s);
+            var pipe = new TlsPipe(s) { _maxMessage = NetLimits.ClientMessageBytes, _budget = new ReceiveBudget() };
             var t = new Thread(() =>
             {
                 try
@@ -155,10 +161,14 @@ namespace Wizard.Solo.Net
                 {
                     if (!ReadExactly(head, 4)) break;
                     int n = head[0] | (head[1] << 8) | (head[2] << 16) | (head[3] << 24);
-                    if (n < 0 || n > TcpPipe.MaxMessageBytes) break;
+                    if (n < 0 || n > _maxMessage) break;
                     var msg = new byte[n];
                     if (n > 0 && !ReadExactly(msg, n)) break;
                     _inbox.Enqueue(msg);
+                    Interlocked.Add(ref _inboxBytes, n);
+                    // 서버가 못 따라가면 읽기를 멈춘다(쌓이는 메모리를 묶는다).
+                    while (!_closed && _budget != null && (Volatile.Read(ref _inboxBytes) > NetLimits.InboxBytes || _inbox.Count > NetLimits.InboxMessages))
+                        Thread.Sleep(5);
                 }
             }
             catch (Exception) { }
@@ -195,7 +205,15 @@ namespace Wizard.Solo.Net
             try { if (!_outbox.TryAdd(frame)) Close(); } catch (Exception) { }
         }
 
-        public bool TryReceive(out byte[] message) => _inbox.TryDequeue(out message);
+        public bool TryReceive(out byte[] message)
+        {
+            message = null;
+            if (_budget != null && !_budget.Available) return false;
+            if (!_inbox.TryDequeue(out message)) return false;
+            Interlocked.Add(ref _inboxBytes, -message.Length);
+            _budget?.Spend();
+            return true;
+        }
 
         /// <summary>더 보내지 않고 닫는다. 이미 큐에 넣은 메시지는 쓰는 스레드가 마저 보낸 뒤 소켓을 닫는다(최대 2초).</summary>
         public void Close()
@@ -222,6 +240,8 @@ namespace Wizard.Solo.Net
         readonly TcpListener _listener;
         readonly X509Certificate2 _cert;
         readonly List<TlsPipe> _handshaking = new List<TlsPipe>();
+        readonly List<long> _handshakeDeadline = new List<long>();
+        readonly ConnectionGate _gate = new ConnectionGate();
 
         public int Port { get; }
 
@@ -240,14 +260,24 @@ namespace Wizard.Solo.Net
         {
             try
             {
-                while (_listener.Pending()) _handshaking.Add(TlsPipe.Accept(_listener.AcceptSocket(), _cert, 10000));
+                while (_listener.Pending())
+                {
+                    var s = _listener.AcceptSocket();
+                    if (!_gate.Admits(NetLimits.AddressOf(s))) { s.Close(); continue; }
+                    var accepted = TlsPipe.Accept(s, _cert, 10000);
+                    _gate.Add(accepted);
+                    _handshaking.Add(accepted);
+                    _handshakeDeadline.Add(DateTime.UtcNow.AddSeconds(15).Ticks);
+                }
             }
             catch (Exception) { }
             for (int i = 0; i < _handshaking.Count; i++)
             {
                 var p = _handshaking[i];
-                if (!p.Connected) { _handshaking.RemoveAt(i--); continue; }
-                if (p.Ready) { _handshaking.RemoveAt(i); return p; }
+                // 조금씩 보내며 손잡기를 끄는 연결은 전체 시간으로 끊는다.
+                if (!p.Ready && DateTime.UtcNow.Ticks > _handshakeDeadline[i]) p.Close();
+                if (!p.Connected) { _handshaking.RemoveAt(i); _handshakeDeadline.RemoveAt(i--); continue; }
+                if (p.Ready) { _handshaking.RemoveAt(i); _handshakeDeadline.RemoveAt(i); return p; }
             }
             return null;
         }
@@ -257,6 +287,7 @@ namespace Wizard.Solo.Net
             try { _listener.Stop(); } catch (Exception) { }
             foreach (var p in _handshaking) p.Close();
             _handshaking.Clear();
+            _handshakeDeadline.Clear();
         }
     }
 }

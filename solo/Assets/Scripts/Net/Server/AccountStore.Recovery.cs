@@ -80,7 +80,7 @@ namespace Wizard.Solo.Net
             rec.Sessions?.Clear();
             Touch(rec.Id);
             Save();
-            LoginSucceeded(rec.Email);
+            ClearThrottle(rec.Email);
             return true;
         }
     }

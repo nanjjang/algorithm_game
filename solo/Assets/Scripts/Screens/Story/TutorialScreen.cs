@@ -167,7 +167,7 @@ namespace Wizard.Solo.Screens.Story
             _shownStep = -1;
             _shownLine = -1;
             if (_ctl == null) _ctl = new TutorialController(Ctx);
-            _ctl.Enter(Args);
+            _ctl.Enter(Args, skipIntro: true);
             Refresh();
         }
 

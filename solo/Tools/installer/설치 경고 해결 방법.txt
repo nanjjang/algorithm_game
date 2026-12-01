@@ -1,0 +1,30 @@
+﻿설치 경고 해결 방법 (macOS)
+
+개인이 만든 게임이라 Apple 인증(공증)이 없어서, 처음 한 번 경고가 뜹니다.
+공식 사이트(https://play.yoonjunseo.com)에서 받은 파일일 때만 따라 하세요.
+
+
+[설치]
+1. 이 창에서 Wizard 아이콘을 Applications 폴더로 끌어 놓습니다.
+2. Applications(응용 프로그램) 폴더에서 Wizard를 엽니다.
+
+
+["확인되지 않은 개발자" 또는 "열리지 않음" 경고가 뜰 때]
+1. 경고 창에서 "완료" 또는 "취소"를 누릅니다. "휴지통으로 이동"은 누르지 마세요.
+2. 화면 왼쪽 위 Apple 메뉴 > 시스템 설정 > 개인정보 보호 및 보안을 엽니다.
+3. 아래로 내려 Wizard 옆의 "그래도 열기"를 누릅니다.
+4. 암호를 입력하고 다시 "그래도 열기"를 누릅니다.
+
+다음부터는 바로 열립니다.
+
+
+["손상되었기 때문에 열 수 없습니다"라고 나올 때]
+1. Wizard가 Applications 폴더에 있는지 확인합니다.
+2. 터미널 앱을 열고 아래 한 줄을 붙여 넣은 뒤 Return 키를 누릅니다.
+
+xattr -dr com.apple.quarantine /Applications/Wizard.app
+
+3. Wizard를 다시 엽니다.
+
+
+그래도 안 되면: https://play.yoonjunseo.com/support.html

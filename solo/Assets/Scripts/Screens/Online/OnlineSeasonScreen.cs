@@ -4,6 +4,7 @@ using UnityEngine;
 using Wizard.Solo.Art;
 using Wizard.Solo.Net;
 using Wizard.Solo.UI;
+using UImage = UnityEngine.UI.Image;
 using UInputField = UnityEngine.UI.InputField;
 
 namespace Wizard.Solo.Screens.Online
@@ -15,15 +16,7 @@ namespace Wizard.Solo.Screens.Online
         public const string Tab = "str.season.tab.";
         public const string SeasonLine = "str.season.line.season";
         public const string SettlingLine = "str.season.line.settling";
-        public const string LeagueLine = "str.season.line.league";
         public const string League = "str.season.league.";
-        public const string IlLine = "str.season.line.il";
-        public const string RatingLine = "str.season.line.rating";
-        public const string WaveLine = "str.season.line.wave";
-        public const string HeirLine = "str.season.line.heir";
-        public const string HeirNone = "str.season.line.heir_none";
-        public const string PlayLine = "str.season.line.play";
-        public const string TitlesLine = "str.season.line.titles";
         public const string TitleHeir = "str.season.title.heir";
         public const string TitleDisciple = "str.season.title.disciple";
         public const string OptUp = "str.season.opt_up";
@@ -37,18 +30,11 @@ namespace Wizard.Solo.Screens.Online
         public const string Watch = "str.season.watch.button";
         public const string WatchNote = "str.season.watch.note";
         public const string HallHead = "str.season.hall.head";
-        public const string HallRow = "str.season.hall.row";
-        public const string HallRowNone = "str.season.hall.row_none";
         public const string HallEmpty = "str.season.hall.empty";
         public const string Board = "str.season.board.";
-        public const string BoardChar = "str.season.board.char";
-        public const string BoardRow = "str.season.board.row";
-        public const string BoardRowRated = "str.season.board.row_rated";
-        public const string BoardRowHeir = "str.season.board.row_heir";
         public const string BoardEmpty = "str.season.board.empty";
         public const string MailHead = "str.season.mail.head";
         public const string MailReason = "str.season.mail.reason.";
-        public const string MailGold = "str.season.mail.gold";
         public const string MailClaim = "str.season.mail.claim";
         public const string MailClaimAll = "str.season.mail.claim_all";
         public const string MailEmpty = "str.season.mail.empty";
@@ -63,173 +49,257 @@ namespace Wizard.Solo.Screens.Online
         public const string BlockResult = "str.season.block_result.";
         public const string ReportResult = "str.season.report_result.";
         public const string Muted = "str.season.muted";
+        public const string CardReward = "str.season.card.reward";
+        public const string CardIl = "str.season.card.il";
+        public const string CardRange = "str.season.card.range.";
+        public const string CardLimits = "str.season.card.limits";
+        public const string CardLimit = "str.season.card.limit.";
+        public const string CardLimitNone = "str.season.card.limit_none";
+        public const string CardStage = "str.season.card.stage";
+        public const string OptUpNote = "str.season.opt_up_note";
+        public const string OptUpDone = "str.season.opt_up_done";
+        public const string OptUpTop = "str.season.opt_up_top";
+        public const string OptUpTitle = "str.season.opt_up_title";
+        public const string OptUpBody = "str.season.opt_up_body";
+        public const string SecHeir = "str.season.sec.heir";
+        public const string SecDuel = "str.season.sec.duel";
+        public const string SecWave = "str.season.sec.wave";
+        public const string SecQueue = "str.season.sec.queue";
+        public const string SecWatch = "str.season.sec.watch";
+        public const string HeirRank = "str.season.heir.rank";
+        public const string HeirNone = "str.season.heir.none";
+        public const string HeirE = "str.season.heir.e";
+        public const string HeirP = "str.season.heir.p";
+        public const string HeirPart = "str.season.heir.part";
+        public const string DuelSub = "str.season.duel.sub";
+        public const string WaveSub = "str.season.wave.sub";
+        public const string Play = "str.season.play";
+        public const string NoValue = "str.season.no_value";
+        public const string HallLine = "str.season.hall.line";
+        public const string HallNone = "str.season.hall.none";
+        public const string Group = "str.season.board.group.";
+        public const string Col = "str.season.board.col.";
+        public const string ColStage = "str.season.board.stage";
+        public const string BoardWaiting = "str.season.board.waiting";
+        public const string BoardMineNone = "str.season.board.mine_none";
+        public const string BoardPage = "str.season.board.page";
+        public const string BoardGoMine = "str.season.board.go_mine";
+        public const string BoardRank = "str.season.board.rank";
+        public const string MailLeft = "str.season.mail.left";
+        public const string MailMore = "str.season.mail.more";
+        public const string MailSum = "str.season.mail.sum";
+        public const string MailKeep = "str.season.mail.keep";
+        public const string SafeWho = "str.season.safe.who";
+        public const string SafeReportHead = "str.season.safe.report_head";
+        public const string SafeReportNote = "str.season.safe.report_note";
     }
 
     /// <summary>
-    /// 시즌(ScreenId.OnlineSeason, 11-online.md 6.14절). 탭 넷:
-    ///   시즌 — 시즌 번호·남은 날, 리그와 보유 IL, 결투 점수, 후계 점수, [위 리그로], [자동 매치 대기], 관전 코드, 역대 후계자.
-    ///   순위표 — 시즌 종합·주간·주간(+7 이하)·역대·친구·리그 결투 점수·후계 점수·캐릭터별.
-    ///   우편함 — 장터 대금·돌아온 물건·시즌 보상 받기.
-    ///   차단·신고 — 이름으로 차단·신고(사유 5종), 차단 목록.
+    /// 시즌(ScreenId.OnlineSeason, 11-online.md 6.14절, docs/ui-assets.md 4.24·4.25절). 위 띠에 시즌 번호와 남은 날, 탭 넷:
+    ///   시즌 — 리그 카드(S-2501: 휘장, 보유 IL 막대, 경기 중 제한) · 내 점수(후계 E+P 막대, 결투, 웨이브) · 자동 매치와 관전 · 역대 후계자 비석.
+    ///   순위표(OnlineSeasonScreen.Board.cs) — 왼쪽 종류, 가운데 줄(S-2503)과 고정된 내 줄, 오른쪽 고른 사람.
+    ///   우편함 · 차단·신고(OnlineSeasonScreen.Mail.cs).
     /// 자동 매치가 잡히면 "join:코드", 관전을 누르면 "watch:코드"를 결과로 닫는다(온라인 방 화면이 그 방으로 들어간다).
     /// </summary>
-    public sealed class OnlineSeasonScreen : ScreenBase
+    public sealed partial class OnlineSeasonScreen : ScreenBase
     {
-        const float X0 = 48f, TabY = 104f, BodyY = 176f, BodyW = 1824f, BodyH = 800f, P = 28f;
-        const int BoardRows = 15, MailRows = 8, BlockRows = 8, HallRows = 8;
+        const float X0 = 48f, TabY = 96f, BodyY = 168f, BodyW = 1824f, BodyH = 800f, P = 28f;
+        const int HallRows = 6;
+        /// <summary>후계 점수의 두 부분(E, P)의 만점(docs/online.md 6.3절).</summary>
+        const float HeirPartMax = 500f;
+        static readonly string[] LeagueArt = { "sprout", "beast", "heir" };
 
         OnlineService _svc;
-        UiLabel _status;
+        OnlineRules _rules;
+        long _myId;
+        UiLabel _status, _seasonLine;
         readonly RectTransform[] _tabRoots = new RectTransform[4];
-        readonly UiButton[] _tabButtons = new UiButton[4];
         int _tab;
+        RectTransform _mailBadge;
+        UiLabel _mailBadgeText;
 
         // 시즌 탭
-        readonly UiLabel[] _lines = new UiLabel[8];
+        readonly UImage[] _leagueCards = new UImage[3], _leagueEmblems = new UImage[3];
+        readonly UiLabel[] _leagueRanges = new UiLabel[3], _limitValues = new UiLabel[4];
+        UiLabel _leagueName, _leagueReward, _ilValue, _optNote;
+        UImage _ilFill, _ilYou, _barE, _barP;
+        RectTransform _heirHas;
+        UiLabel _heirTotal, _heirRank, _heirNone, _heirE, _heirP, _duelValue, _duelSub, _waveValue, _waveSub, _play, _titles;
         UiButton _optUp, _queueJoin, _queueLeave, _watch;
-        UiLabel _queueLabel, _hall;
+        UiLabel _queueLabel;
         UInputField _watchCode;
         SeasonInfo _info;
         bool _waiting;
-
-        // 순위표 탭
-        readonly List<UiButton> _boardButtons = new List<UiButton>();
-        readonly UiLabel[] _boardLines = new UiLabel[BoardRows];
-        UiLabel _boardEmpty;
-        int _boardPick;
-        static readonly BoardKind[] Kinds =
-        {
-            BoardKind.SeasonOverall, BoardKind.Weekly, BoardKind.WeeklyLow, BoardKind.AllTime, BoardKind.Friends, BoardKind.RankedLeague, BoardKind.Heir,
-            BoardKind.Character, BoardKind.Character, BoardKind.Character, BoardKind.Character, BoardKind.Character,
-        };
-
-        // 우편함 탭
-        sealed class MailRow { public RectTransform Root; public UiLabel Text; public UiButton Claim; }
-        readonly List<MailRow> _mailRows = new List<MailRow>();
-        UiLabel _mailHead, _mailEmpty;
-        List<MailItem> _mail = new List<MailItem>();
-
-        // 차단·신고 탭
-        sealed class BlockRow { public RectTransform Root; public UiLabel Name; public UiButton Remove; }
-        readonly List<BlockRow> _blockRows = new List<BlockRow>();
-        UInputField _safeName;
-        UiLabel _blockedHead, _blockedEmpty;
-        List<FriendInfo> _blocked = new List<FriendInfo>();
+        sealed class HallRowView { public RectTransform Root; public UImage Mark; public UiLabel Name, Sub; }
+        readonly List<HallRowView> _hallRows = new List<HallRowView>();
+        RectTransform _hallEmpty;
 
         public override ScreenId Id => ScreenId.OnlineSeason;
         protected override bool HasFrame => false;
 
         protected override void BuildContent(RectTransform content)
         {
-            OnlineUi.Scene(Ctx, content, "S-0501", "camp_background", 0.6f);
-            OnlineUi.HeaderBand(Ctx, content, "I-F1", "square", T(SeasonKeys.Title), out var band);
-            UiKit.Button(Ctx, band, T(OnlineKeys.Leave), UiScale.RefWidth - OnlineUi.Edge - 176f, 16f, 176f, 48f, () => Close(), UiButtonStyle.Medium, Focus, null, UiFontId.F16);
+            _rules = OnlineRules.Load(Ctx != null ? Ctx.Content : null);
+            OnlineUi.Scene(Ctx, content, "S-2506", "tower_wall", 0.9f, "bg_records_hall");
+            OnlineUi.HeaderBand(Ctx, content, "I-F1", "season", T(SeasonKeys.Title), out var band);
+            _seasonLine = OnlineUi.IconText(Ctx, band, "I-F2", "hourglass", string.Empty, 248f, 0f, 1360f, OnlineUi.Band);
+            UiKit.Button(Ctx, band, T(OnlineKeys.Leave), UiScale.RefWidth - OnlineUi.Edge - 176f, 16f, 176f, 48f, () => Close(), UiButtonStyle.Medium, Focus, null, UiFontId.F16, OnlineUi.Sprite(Ctx, "I-F2", "back"));
+
+            var names = new string[4];
+            for (int i = 0; i < 4; i++) names[i] = T(SeasonKeys.Tab + i);
+            Tabs = UiKit.Tabs(Ctx, content, names, X0, TabY, 248f, 56f, ShowTab, 0, false, 8f, Focus);
+            string[] icons = { "season", "ranking", "mail", "friends" };
             for (int i = 0; i < 4; i++)
             {
-                int k = i;
-                _tabButtons[i] = UiKit.Button(Ctx, content, T(SeasonKeys.Tab + i), X0 + i * 232f, TabY, 220f, 56f, () => ShowTab(k), UiButtonStyle.Medium, Focus, null, UiFontId.F24);
+                OnlineUi.Img(Ctx, Tabs.Buttons[i].ContentRoot, i == 3 ? "I-F3" : "I-F1", i == 3 ? "blocked" : icons[i], 20f, 12f, 32f, 32f);
                 _tabRoots[i] = UiKit.Node(content, "Tab" + i, X0, BodyY, BodyW, BodyH);
             }
+            // 안 받은 우편 수(탭 오른쪽 위)
+            _mailBadge = UiKit.Rect(Tabs.Buttons[2].ContentRoot, 200f, 14f, 36f, 28f, UiTheme.Amber, false, "MailBadge").rectTransform;
+            _mailBadgeText = UiKit.Label(Ctx, _mailBadge, string.Empty, UiFontId.F16, 0f, 0f, 36f, 28f, UiTheme.Ink, TextAnchor.MiddleCenter);
+
             BuildSeason(_tabRoots[0]);
             BuildBoard(_tabRoots[1]);
             BuildMail(_tabRoots[2]);
             BuildSafety(_tabRoots[3]);
-            _status = UiKit.Label(Ctx, content, string.Empty, UiFontId.F24, X0, 992f, BodyW, 40f, UiTheme.Amber);
+            _status = UiKit.Label(Ctx, content, string.Empty, UiFontId.F24, X0, 984f, BodyW, 40f, UiTheme.Amber);
             UiKit.DropShadow(_status);
+        }
+
+        RectTransform Board(RectTransform parent, float x, float y, float w, float h)
+        {
+            var p = UiKit.Panel(Ctx, parent, UiPanelKind.Board, x, y, w, h).rectTransform;
+            UiKit.Bevel(p);
+            return p;
         }
 
         void BuildSeason(RectTransform root)
         {
-            float lw = 880f, rw = BodyW - lw - 32f;
-            var left = UiKit.Panel(Ctx, root, UiPanelKind.Board, 0f, 0f, lw, BodyH).rectTransform;
-            UiKit.Bevel(left);
-            float y = 24f, inner = lw - 2f * P;
-            for (int i = 0; i < _lines.Length; i++)
-            {
-                _lines[i] = UiKit.Label(Ctx, left, string.Empty, UiFontId.F24, P, y, inner, 40f, i == 0 ? UiTheme.SelectYellow : UiTheme.Chalk);
-                y += 48f;
-            }
-            y += 16f;
-            UiKit.Divider(Ctx, left, P, y, inner);
-            y += 24f;
-            _optUp = UiKit.Button(Ctx, left, T(SeasonKeys.OptUp), P, y, inner, 56f, OnOptUp, UiButtonStyle.Medium, Focus, null, UiFontId.F24);
-            y += 72f;
-            _queueJoin = UiKit.Button(Ctx, left, T(SeasonKeys.QueueJoin), P, y, inner, 64f, OnQueueJoin, UiButtonStyle.Primary, Focus, null, UiFontId.F24);
-            _queueLeave = UiKit.Button(Ctx, left, T(SeasonKeys.QueueLeave), P, y, inner, 64f, OnQueueLeave, UiButtonStyle.Medium, Focus, null, UiFontId.F24);
-            y += 76f;
-            _queueLabel = UiKit.Label(Ctx, left, string.Empty, UiFontId.F16, P, y, inner, 72f, UiTheme.SlateBlue, TextAnchor.UpperLeft, wrap: true);
-
-            var right = UiKit.Panel(Ctx, root, UiPanelKind.Board, lw + 32f, 0f, rw, BodyH).rectTransform;
-            UiKit.Bevel(right);
-            float rin = rw - 2f * P;
-            _watchCode = OnlineUi.Field(Ctx, Focus, right, null, T(SeasonKeys.WatchHint), P, 24f, rin - 196f, RoomServer.CodeLength + 2);
-            _watch = UiKit.Button(Ctx, right, T(SeasonKeys.Watch), P + rin - 184f, 24f, 184f, 48f, OnWatch, UiButtonStyle.Medium, Focus, null, UiFontId.F16);
-            UiKit.Label(Ctx, right, T(SeasonKeys.WatchNote), UiFontId.F16, P, 84f, rin, 48f, UiTheme.SlateBlue, TextAnchor.UpperLeft, wrap: true);
-            UiKit.Divider(Ctx, right, P, 144f, rin);
-            UiKit.Label(Ctx, right, T(SeasonKeys.HallHead), UiFontId.F24, P, 160f, rin, 40f, UiTheme.SelectYellow);
-            _hall = UiKit.Label(Ctx, right, string.Empty, UiFontId.F24, P, 208f, rin, HallRows * 40f, UiTheme.Chalk, TextAnchor.UpperLeft, wrap: true);
+            BuildLeagueCard(root);
+            BuildScores(root, 552f, 752f);
+            BuildHall(root, 1328f, 496f);
         }
 
-        void BuildBoard(RectTransform root)
+        void BuildLeagueCard(RectTransform root)
         {
-            var panel = UiKit.Panel(Ctx, root, UiPanelKind.Board, 0f, 0f, BodyW, BodyH).rectTransform;
-            UiKit.Bevel(panel);
-            float bw = 140f;
-            for (int i = 0; i < Kinds.Length; i++)
+            const float W = 528f, In = 40f, IW = W - 2f * In;
+            var card = UiKit.Node(root, "LeagueCard", 0f, 0f, W, 640f);
+            for (int i = 0; i < 3; i++)
             {
-                int k = i;
-                string label = i < 7 ? T(SeasonKeys.Board + Kinds[i]) : F(SeasonKeys.BoardChar, "n", i - 6);
-                _boardButtons.Add(UiKit.Button(Ctx, panel, label, P + i * (bw + 8f), 20f, bw, 44f, () => PickBoard(k), UiButtonStyle.Small, Focus, null, UiFontId.F16));
+                _leagueCards[i] = OnlineUi.Img(Ctx, card, "S-2501", "league_card_" + LeagueArt[i], 0f, 0f, W, 640f);
+                _leagueEmblems[i] = OnlineUi.Img(Ctx, card, "I-L3", "league_" + LeagueArt[i], (W - 128f) * 0.5f, 28f, 128f, 128f);
             }
-            for (int i = 0; i < BoardRows; i++)
-                _boardLines[i] = UiKit.Label(Ctx, panel, string.Empty, UiFontId.F24, P, 88f + i * 46f, BodyW - 2f * P, 40f, i < 3 ? UiTheme.SelectYellow : UiTheme.Chalk);
-            _boardEmpty = UiKit.Label(Ctx, panel, T(SeasonKeys.BoardEmpty), UiFontId.F24, P, 120f, BodyW - 2f * P, 40f, UiTheme.SlateBlue);
+            _leagueName = UiKit.Label(Ctx, card, string.Empty, UiFontId.F48, 0f, 156f, W, 56f, UiTheme.Chalk, TextAnchor.MiddleCenter);
+            UiKit.DropShadow(_leagueName);
+            _leagueReward = UiKit.Label(Ctx, card, string.Empty, UiFontId.F16, 0f, 212f, W, 24f, UiTheme.SlateBlue, TextAnchor.MiddleCenter);
+            UiKit.Divider(Ctx, card, In, 244f, IW);
+
+            OnlineUi.IconText(Ctx, card, "I-S5", "item_level", F(SeasonKeys.CardIl, "d", _rules.IlWindowDays), In, 256f, IW - 110f, 32f, UiFontId.F16, UiTheme.SlateBlue);
+            _ilValue = UiKit.Label(Ctx, card, string.Empty, UiFontId.F32, In + IW - 110f, 252f, 110f, 40f, UiTheme.Chalk, TextAnchor.MiddleRight);
+            // 막대: 리그마다 같은 너비의 세 구간(경계 = LeagueMaxIl)
+            OnlineUi.Nine(Ctx, card, "S-2502", "item_level_rail", In, 332f, IW, 32f, null, UiTheme.WoodDark);
+            _ilFill = OnlineUi.Nine(Ctx, card, "S-2502", "item_level_fill", In, 332f, 1f, 32f, null, UiTheme.Chalk);
+            for (int i = 1; i < 3; i++) OnlineUi.Img(Ctx, card, "S-2502", "item_level_tick", In + IW * i / 3f - 4f, 324f, 8f, 48f);
+            _ilYou = OnlineUi.Img(Ctx, card, "S-2502", "item_level_you", In, 298f, 24f, 32f);
+            for (int i = 0; i < 3; i++)
+            {
+                float rx = In + IW * i / 3f;
+                int bound = i < 2 ? _rules.LeagueMaxIl[i] : _rules.LeagueMaxIl[1] + 1;
+                _leagueRanges[i] = UiKit.Label(Ctx, card, F(SeasonKeys.CardRange + i, "league", T(SeasonKeys.League + i), "il", bound), UiFontId.F16, rx, 376f, IW / 3f, 24f, UiTheme.SlateBlue, TextAnchor.MiddleCenter);
+            }
+            UiKit.Divider(Ctx, card, In, 412f, IW);
+
+            UiKit.Label(Ctx, card, T(SeasonKeys.CardLimits), UiFontId.F16, In, 424f, IW, 24f, UiTheme.SlateBlue);
+            float cw = (IW - 16f) * 0.5f;
+            for (int i = 0; i < 4; i++)
+            {
+                var cell = UiKit.Panel(Ctx, card, UiPanelKind.Recess, In + (i % 2) * (cw + 16f), 456f + (i / 2) * 76f, cw, 64f).rectTransform;
+                UiKit.Label(Ctx, cell, T(SeasonKeys.CardLimit + i), UiFontId.F16, 16f, 0f, 100f, 64f, UiTheme.SlateBlue);
+                _limitValues[i] = UiKit.Label(Ctx, cell, string.Empty, UiFontId.F24, 90f, 0f, cw - 106f, 64f, UiTheme.Chalk, TextAnchor.MiddleRight);
+            }
+
+            var foot = Board(root, 0f, 656f, W, 144f);
+            _optUp = UiKit.Button(Ctx, foot, T(SeasonKeys.OptUp), P, 24f, W - 2f * P, 56f, OnOptUp, UiButtonStyle.Caution, Focus, null, UiFontId.F24);
+            _optNote = UiKit.Label(Ctx, foot, string.Empty, UiFontId.F16, P, 92f, W - 2f * P, 28f, UiTheme.SlateBlue, TextAnchor.MiddleCenter);
         }
 
-        void BuildMail(RectTransform root)
+        void BuildScores(RectTransform root, float x, float w)
         {
-            var panel = UiKit.Panel(Ctx, root, UiPanelKind.Board, 0f, 0f, BodyW, BodyH).rectTransform;
-            UiKit.Bevel(panel);
-            float inner = BodyW - 2f * P;
-            _mailHead = UiKit.Label(Ctx, panel, string.Empty, UiFontId.F24, P, 24f, inner - 260f, 40f, UiTheme.SelectYellow);
-            UiKit.Button(Ctx, panel, T(SeasonKeys.MailClaimAll), P + inner - 240f, 20f, 240f, 48f, () => Claim(0), UiButtonStyle.Primary, Focus, null, UiFontId.F16);
-            for (int i = 0; i < MailRows; i++)
-            {
-                int k = i;
-                var r = new MailRow { Root = UiKit.Node(panel, "Mail" + i, P, 88f + i * 76f, inner, 68f) };
-                UiKit.Panel(Ctx, r.Root, UiPanelKind.Recess, 0f, 0f, inner, 68f);
-                r.Text = UiKit.Label(Ctx, r.Root, string.Empty, UiFontId.F24, 16f, 14f, inner - 180f, 40f, UiTheme.Chalk);
-                r.Claim = UiKit.Button(Ctx, r.Root, T(SeasonKeys.MailClaim), inner - 148f, 12f, 136f, 44f, () => ClaimRow(k), UiButtonStyle.Medium, Focus, null, UiFontId.F16);
-                _mailRows.Add(r);
-            }
-            _mailEmpty = UiKit.Label(Ctx, panel, T(SeasonKeys.MailEmpty), UiFontId.F24, P, 120f, inner, 40f, UiTheme.SlateBlue);
+            var heir = Board(root, x, 0f, w, 296f);
+            UiKit.SectionHeader(Ctx, heir, T(SeasonKeys.SecHeir), 20f, 16f, w - 40f);
+            _heirHas = UiKit.Node(heir, "Heir", 0f, 0f, w, 296f);
+            _heirTotal = UiKit.Label(Ctx, _heirHas, string.Empty, UiFontId.F64, P, 72f, 320f, 80f, UiTheme.Gold);
+            UiKit.DropShadow(_heirTotal);
+            _heirRank = UiKit.Label(Ctx, _heirHas, string.Empty, UiFontId.F32, w - P - 380f, 72f, 380f, 80f, UiTheme.Chalk, TextAnchor.MiddleRight);
+            _barE = HeirBar(_heirHas, T(SeasonKeys.HeirE), "heir_score_expedition", 176f, w, out _heirE);
+            _barP = HeirBar(_heirHas, T(SeasonKeys.HeirP), "heir_score_pvp", 228f, w, out _heirP);
+            _heirNone = UiKit.Label(Ctx, heir, T(SeasonKeys.HeirNone), UiFontId.F24, P, 72f, w - 2f * P, 208f, UiTheme.SlateBlue, TextAnchor.MiddleCenter, wrap: true);
+
+            float tw = (w - 16f) * 0.5f;
+            Tile(root, x, 312f, tw, "duel", T(SeasonKeys.SecDuel), out _duelValue, out _duelSub);
+            Tile(root, x + tw + 16f, 312f, tw, "expedition", T(SeasonKeys.SecWave), out _waveValue, out _waveSub);
+
+            var strip = Board(root, x, 480f, w, 56f);
+            _play = OnlineUi.IconText(Ctx, strip, "I-F2", "clock", string.Empty, 20f, 0f, 320f, 56f, UiFontId.F16);
+            _titles = UiKit.Label(Ctx, strip, string.Empty, UiFontId.F16, 350f, 0f, w - 350f - 20f, 56f, UiTheme.Gold, TextAnchor.MiddleRight);
+
+            var q = Board(root, x, 552f, tw, 248f);
+            UiKit.SectionHeader(Ctx, q, T(SeasonKeys.SecQueue), 16f, 14f, tw - 32f);
+            _queueLabel = UiKit.Label(Ctx, q, string.Empty, UiFontId.F16, 20f, 64f, tw - 40f, 96f, UiTheme.SlateBlue, TextAnchor.UpperLeft, wrap: true);
+            _queueJoin = UiKit.Button(Ctx, q, T(SeasonKeys.QueueJoin), 20f, 168f, tw - 40f, 60f, OnQueueJoin, UiButtonStyle.Primary, Focus);
+            _queueLeave = UiKit.Button(Ctx, q, T(SeasonKeys.QueueLeave), 20f, 168f, tw - 40f, 60f, OnQueueLeave, UiButtonStyle.Medium, Focus);
+
+            var v = Board(root, x + tw + 16f, 552f, tw, 248f);
+            UiKit.SectionHeader(Ctx, v, T(SeasonKeys.SecWatch), 16f, 14f, tw - 32f);
+            UiKit.Label(Ctx, v, T(SeasonKeys.WatchNote), UiFontId.F16, 20f, 64f, tw - 40f, 56f, UiTheme.SlateBlue, TextAnchor.UpperLeft, wrap: true);
+            _watchCode = OnlineUi.Field(Ctx, Focus, v, null, T(SeasonKeys.WatchHint), 20f, 120f, tw - 40f, RoomServer.CodeLength + 2);
+            _watch = UiKit.Button(Ctx, v, T(SeasonKeys.Watch), 20f, 180f, tw - 40f, 48f, OnWatch, UiButtonStyle.Medium, Focus, null, UiFontId.F24, OnlineUi.Sprite(Ctx, "I-F2", "spectate"));
         }
 
-        void BuildSafety(RectTransform root)
+        UImage HeirBar(RectTransform parent, string name, string fill, float y, float w, out UiLabel value)
         {
-            var panel = UiKit.Panel(Ctx, root, UiPanelKind.Board, 0f, 0f, BodyW, BodyH).rectTransform;
-            UiKit.Bevel(panel);
-            float inner = BodyW - 2f * P;
-            _safeName = OnlineUi.Field(Ctx, Focus, panel, null, T(SeasonKeys.SafeNameHint), P, 24f, 420f, AccountStore.NameMax);
-            UiKit.Button(Ctx, panel, T(SeasonKeys.SafeBlock), P + 436f, 24f, 160f, 48f, OnBlock, UiButtonStyle.Medium, Focus, null, UiFontId.F16);
-            for (int i = 1; i <= 5; i++)
+            UiKit.Label(Ctx, parent, name, UiFontId.F24, P, y, 96f, 40f, UiTheme.Chalk);
+            OnlineUi.Nine(Ctx, parent, "S-2406", "heir_score_rail", P + 108f, y + 8f, w - 2f * P - 248f, 24f, null, UiTheme.WoodDark);
+            value = UiKit.Label(Ctx, parent, string.Empty, UiFontId.F24, w - P - 130f, y, 130f, 40f, UiTheme.Chalk, TextAnchor.MiddleRight);
+            return OnlineUi.Nine(Ctx, parent, "S-2406", fill, P + 108f, y + 8f, 1f, 24f, null, UiTheme.Chalk);
+        }
+
+        /// <summary>막대 채움. 0이면 감추고, 9조각 모서리가 겹치지 않게 최소 너비를 둔다.</summary>
+        static void SetBar(UImage fill, float full, float k)
+        {
+            k = Mathf.Clamp01(k);
+            fill.gameObject.SetActive(k > 0f);
+            fill.rectTransform.sizeDelta = new Vector2(Mathf.Max(16f, Mathf.Round(full * k)), fill.rectTransform.sizeDelta.y);
+        }
+
+        void Tile(RectTransform root, float x, float y, float w, string icon, string name, out UiLabel value, out UiLabel sub)
+        {
+            var p = Board(root, x, y, w, 152f);
+            OnlineUi.IconText(Ctx, p, "I-F1", icon, name, 20f, 12f, w - 40f, 36f, UiFontId.F16, UiTheme.SlateBlue, 32f);
+            value = UiKit.Label(Ctx, p, string.Empty, UiFontId.F48, 20f, 48f, w - 40f, 60f, UiTheme.Chalk);
+            sub = UiKit.Label(Ctx, p, string.Empty, UiFontId.F16, 20f, 112f, w - 40f, 24f, UiTheme.SlateBlue);
+        }
+
+        void BuildHall(RectTransform root, float x, float w)
+        {
+            var tablet = OnlineUi.OnlineImg(root, "frame_tablet", x, 0f, w, 800f);
+            var panel = (tablet ?? UiKit.Panel(Ctx, root, UiPanelKind.Board, x, 0f, w, 800f)).rectTransform;
+            UiKit.TextPlate(panel, 112f, 112f, w - 224f, 44f, "HallPlate");
+            UiKit.Label(Ctx, panel, T(SeasonKeys.HallHead), UiFontId.F24, 112f, 112f, w - 224f, 44f, UiTheme.Gold, TextAnchor.MiddleCenter);
+            float rw = w - 104f;
+            for (int i = 0; i < HallRows; i++)
             {
-                int reason = i;
-                UiKit.Button(Ctx, panel, T(SeasonKeys.SafeReport + i), P + 436f + 168f + (i - 1) * 208f, 24f, 200f, 48f, () => OnReport(reason), UiButtonStyle.Small, Focus, null, UiFontId.F16);
+                var r = new HallRowView { Root = UiKit.Node(panel, "Hall" + i, 52f, 172f + i * 80f, rw, 72f) };
+                OnlineUi.Nine(Ctx, r.Root, "S-2505", i == 0 ? "monument_inscription_latest" : "monument_inscription_ordinary", 0f, 0f, rw, 72f, null, UiTheme.WoodDark);
+                r.Mark = OnlineUi.Img(Ctx, r.Root, "I-L7", "heir", 18f, 20f, 32f, 32f);
+                r.Name = UiKit.Label(Ctx, r.Root, string.Empty, UiFontId.F24, 66f, 6f, rw - 82f, 36f, UiTheme.Chalk);
+                r.Sub = UiKit.Label(Ctx, r.Root, string.Empty, UiFontId.F16, 66f, 40f, rw - 82f, 24f, UiTheme.SlateBlue);
+                _hallRows.Add(r);
             }
-            UiKit.Label(Ctx, panel, T(SeasonKeys.SafeNote), UiFontId.F16, P, 84f, inner, 48f, UiTheme.SlateBlue, TextAnchor.UpperLeft, wrap: true);
-            UiKit.Divider(Ctx, panel, P, 140f, inner);
-            _blockedHead = UiKit.Label(Ctx, panel, string.Empty, UiFontId.F24, P, 156f, inner, 40f, UiTheme.SelectYellow);
-            for (int i = 0; i < BlockRows; i++)
-            {
-                int k = i;
-                var r = new BlockRow { Root = UiKit.Node(panel, "Block" + i, P, 208f + i * 68f, 800f, 60f) };
-                UiKit.Panel(Ctx, r.Root, UiPanelKind.Recess, 0f, 0f, 800f, 60f);
-                r.Name = UiKit.Label(Ctx, r.Root, string.Empty, UiFontId.F24, 16f, 10f, 560f, 40f, UiTheme.Chalk);
-                r.Remove = UiKit.Button(Ctx, r.Root, T(SeasonKeys.SafeUnblock), 800f - 148f, 10f, 136f, 40f, () => Unblock(k), UiButtonStyle.Small, Focus, null, UiFontId.F16);
-                _blockRows.Add(r);
-            }
-            _blockedEmpty = UiKit.Label(Ctx, panel, T(SeasonKeys.SafeBlockedEmpty), UiFontId.F24, P, 216f, inner, 40f, UiTheme.SlateBlue);
+            _hallEmpty = UiKit.Node(panel, "HallEmpty", 0f, 0f, w, 800f);
+            OnlineUi.OnlineImg(_hallEmpty, "empty_ranking", (w - 256f) * 0.5f, 220f, 256f, 256f);
+            UiKit.TextPlate(_hallEmpty, 52f, 500f, rw, 64f);
+            UiKit.Label(Ctx, _hallEmpty, T(SeasonKeys.HallEmpty), UiFontId.F24, 52f, 500f, rw, 64f, UiTheme.SlateBlue, TextAnchor.MiddleCenter);
         }
 
         // ------------------------------------------------------------ 수명
@@ -239,11 +309,15 @@ namespace Wizard.Solo.Screens.Online
             base.OnEnter(args);
             _status.SetText(string.Empty);
             _waiting = false;
+            _boardLeague = -1;
+            _page = 0;
+            var account = OnlineAccount.Load();
+            _myId = account != null ? account.Id : 0;
             _svc?.Dispose();
             _svc = OnlineService.Open(Ctx != null ? Ctx.Content : null);
             if (_svc == null) Say(T(OnlineKeys.ErrorServer), false);
             ShowTab(0);
-            Focus.SetCursor(0, false);
+            Focus.SetCursor(Tabs.Buttons[0], false);
         }
 
         public override void OnExit()
@@ -283,16 +357,25 @@ namespace Wizard.Solo.Screens.Online
         void ShowTab(int tab)
         {
             _tab = tab;
-            for (int i = 0; i < 4; i++)
-            {
-                _tabRoots[i].gameObject.SetActive(i == tab);
-                _tabButtons[i].Picked = i == tab;
-            }
+            Tabs.Select(tab, false);
+            for (int i = 0; i < 4; i++) _tabRoots[i].gameObject.SetActive(i == tab);
+            // Q/E로 넘겨도 커서가 감춰진 칸이나 앞 탭에 남지 않게 한다.
+            var cur = Focus.Current;
+            if (cur == null || cur.Rect == null || !cur.Rect.gameObject.activeInHierarchy || cur.Rect.parent == Tabs.Buttons[tab].transform.parent)
+                Focus.SetCursor(Tabs.Buttons[tab], false);
             if (tab == 0) RefreshSeason();
             else if (tab == 1) PickBoard(_boardPick);
             else if (tab == 2) RefreshMail();
             else RefreshSafety();
         }
+
+        void SetMailBadge(int n)
+        {
+            _mailBadge.gameObject.SetActive(n > 0);
+            _mailBadgeText.SetText(n.ToString());
+        }
+
+        int MyLeague => _info != null ? Mathf.Clamp(_info.League, 0, OnlineRules.LeagueCount - 1) : 0;
 
         // ------------------------------------------------------------ 시즌 탭
 
@@ -305,44 +388,97 @@ namespace Wizard.Solo.Screens.Online
             return F(heir ? SeasonKeys.TitleHeir : SeasonKeys.TitleDisciple, "n", n);
         }
 
+        /// <summary>보유 IL → 막대 위 자리(0~1). 리그마다 한 구간이 같은 너비.</summary>
+        float IlPos(int il)
+        {
+            float a = Mathf.Max(1f, _rules.LeagueMaxIl[0]), b = Mathf.Max(a + 1f, _rules.LeagueMaxIl[1]);
+            float seg = il <= a ? il / a : il <= b ? 1f + (il - a) / (b - a) : 2f + (il - b) / (b - a);
+            return Mathf.Clamp01(seg / 3f);
+        }
+
+        string Limit(int[] caps, int league) => league < caps.Length ? N(caps[league]) : T(SeasonKeys.CardLimitNone);
+
         void RefreshSeason()
         {
             _info = _svc != null && !_waiting ? _svc.Season() ?? _info : _info;
             var s = _info;
             bool has = s != null && _svc != null && !_svc.IsGuest;
-            for (int i = 0; i < _lines.Length; i++) _lines[i].SetText(string.Empty);
+            string none = T(SeasonKeys.NoValue);
+            int l = MyLeague;
             if (s != null)
             {
                 long left = Math.Max(0, (s.Phase == 0 ? s.EndTicks : s.SettleUntilTicks) - s.NowTicks);
                 long days = left / TimeSpan.TicksPerDay, hours = left % TimeSpan.TicksPerDay / TimeSpan.TicksPerHour;
-                _lines[0].SetText(F(s.Phase == 0 ? SeasonKeys.SeasonLine : SeasonKeys.SettlingLine, "n", s.SeasonId, "d", days, "h", hours));
+                _seasonLine.SetText(F(s.Phase == 0 ? SeasonKeys.SeasonLine : SeasonKeys.SettlingLine, "n", s.SeasonId, "d", days, "h", hours));
+                _seasonLine.Text.color = s.Phase == 0 ? UiTheme.Chalk : UiTheme.Amber;
             }
-            if (has)
+            else _seasonLine.SetText(none);
+
+            for (int i = 0; i < 3; i++)
             {
-                int l = Mathf.Clamp(s.League, 0, OnlineRules.LeagueCount - 1);
-                _lines[1].SetText(F(SeasonKeys.LeagueLine, "league", T(SeasonKeys.League + l)));
-                _lines[2].SetText(F(SeasonKeys.IlLine, "il", s.HoldingIl));
-                _lines[3].SetText(F(SeasonKeys.RatingLine, "rating", s.Rating[l], "w", s.RatedWins[l], "l", s.RatedLosses[l], "games", s.SeasonRanked));
-                _lines[4].SetText(F(SeasonKeys.WaveLine, "score", N(s.SeasonScore), "runs", s.SeasonRuns));
-                _lines[5].SetText(s.Rank > 0 ? F(SeasonKeys.HeirLine, "total", s.Total, "e", s.E, "p", s.P, "rank", s.Rank, "n", s.Population) : T(SeasonKeys.HeirNone));
-                _lines[6].SetText(F(SeasonKeys.PlayLine, "h", s.PlaySeconds / 3600, "m", s.PlaySeconds % 3600 / 60, "mail", s.MailCount));
-                if (s.Titles != null && s.Titles.Count > 0)
-                {
-                    var names = new List<string>();
-                    foreach (var t in s.Titles) names.Add(TitleText(t));
-                    _lines[7].SetText(F(SeasonKeys.TitlesLine, "titles", string.Join(", ", names.ToArray())));
-                }
-                else if (s.ChatMutedSeconds > 0) _lines[7].SetText(F(SeasonKeys.Muted, "m", (s.ChatMutedSeconds + 59) / 60));
+                _leagueCards[i].gameObject.SetActive(i == l);
+                _leagueEmblems[i].gameObject.SetActive(i == l);
+                _leagueRanges[i].Text.color = i == l ? UiTheme.Chalk : UiTheme.SlateBlue;
             }
-            _optUp.Enabled = has && !_waiting && !s.OptedUp && s.League < OnlineRules.LeagueTop;
+            _leagueName.SetText(T(SeasonKeys.League + l));
+            _leagueReward.SetText(F(SeasonKeys.CardReward, "coef", _rules.LeagueRewardCoef[l].ToString("0.0", System.Globalization.CultureInfo.InvariantCulture)));
+            _limitValues[0].SetText(l < _rules.LeagueStageCap.Length ? F(SeasonKeys.CardStage, "n", _rules.LeagueStageCap[l]) : T(SeasonKeys.CardLimitNone));
+            _limitValues[1].SetText(Limit(_rules.LeagueHeroCap, l));
+            _limitValues[2].SetText(Limit(_rules.LeagueMutationCap, l));
+            _limitValues[3].SetText(Limit(_rules.LeagueExtraSlotCap, l));
+
+            float ilW = 448f, pos = has ? IlPos(s.HoldingIl) : 0f;
+            _ilValue.SetText(has ? N(s.HoldingIl) : none);
+            SetBar(_ilFill, ilW, pos);
+            _ilYou.gameObject.SetActive(has);
+            _ilYou.rectTransform.anchoredPosition = new Vector2(Mathf.Round(40f + ilW * pos - 12f), _ilYou.rectTransform.anchoredPosition.y);
+
+            bool ranked = has && s.Rank > 0;
+            _heirHas.gameObject.SetActive(ranked);
+            _heirNone.gameObject.SetActive(!ranked);
+            if (ranked)
+            {
+                float bw = 752f - 2f * P - 248f;
+                _heirTotal.SetText(N(s.Total));
+                _heirRank.SetText(F(SeasonKeys.HeirRank, "rank", s.Rank, "n", s.Population));
+                SetBar(_barE, bw, s.E / HeirPartMax);
+                SetBar(_barP, bw, s.P / HeirPartMax);
+                _heirE.SetText(F(SeasonKeys.HeirPart, "n", s.E, "max", (int)HeirPartMax));
+                _heirP.SetText(F(SeasonKeys.HeirPart, "n", s.P, "max", (int)HeirPartMax));
+            }
+            _duelValue.SetText(has ? N(s.Rating[l]) : none);
+            _duelSub.SetText(has ? F(SeasonKeys.DuelSub, "w", s.RatedWins[l], "l", s.RatedLosses[l], "games", s.SeasonRanked) : string.Empty);
+            _waveValue.SetText(has ? N(s.SeasonScore) : none);
+            _waveSub.SetText(has ? F(SeasonKeys.WaveSub, "top", _rules.SeasonTopRuns, "runs", s.SeasonRuns) : string.Empty);
+            _play.SetText(has ? F(SeasonKeys.Play, "h", s.PlaySeconds / 3600, "m", s.PlaySeconds % 3600 / 60) : none);
+
+            string titles = string.Empty;
+            bool muted = false;
+            if (has && s.Titles != null && s.Titles.Count > 0)
+            {
+                var names = new List<string>();
+                foreach (var t in s.Titles) names.Add(TitleText(t));
+                titles = string.Join(", ", names.ToArray());
+            }
+            else if (has && s.ChatMutedSeconds > 0)
+            {
+                muted = true;
+                titles = F(SeasonKeys.Muted, "m", (s.ChatMutedSeconds + 59) / 60);
+            }
+            _titles.Text.color = muted ? UiTheme.Amber : UiTheme.Gold;
+            _titles.SetText(titles);
+            SetMailBadge(has ? s.MailCount : 0);
+
+            bool top = has && s.League >= OnlineRules.LeagueTop;
+            _optUp.Enabled = has && !_waiting && !s.OptedUp && !top;
+            _optNote.SetText(T(top ? SeasonKeys.OptUpTop : has && s.OptedUp ? SeasonKeys.OptUpDone : SeasonKeys.OptUpNote));
             _queueJoin.gameObject.SetActive(!_waiting);
             _queueLeave.gameObject.SetActive(_waiting);
             _queueJoin.Enabled = has;
             _watch.Enabled = _svc != null && !_waiting;
             if (_waiting) _queueLabel.SetText(T(SeasonKeys.QueueWaiting));
-            else if (has && s.Queue != (byte)AccountStore.QueueCheck.Ok)
-                _queueLabel.SetText(F(SeasonKeys.QueueCheck + (AccountStore.QueueCheck)s.Queue, "m", (s.QueueWaitSeconds + 59) / 60));
-            else _queueLabel.SetText(string.Empty);
+            else if (has) _queueLabel.SetText(F(SeasonKeys.QueueCheck + (AccountStore.QueueCheck)s.Queue, "m", (s.QueueWaitSeconds + 59) / 60));
+            else _queueLabel.SetText(T(SeasonKeys.QueueCheck + AccountStore.QueueCheck.NoAccount));
             RefreshHall();
         }
 
@@ -350,18 +486,30 @@ namespace Wizard.Solo.Screens.Online
         {
             if (_waiting) return; // 대기 중에는 같은 연결로 다른 것을 묻지 않는다(MatchFound를 놓치지 않게)
             var hall = _svc != null ? _svc.Hall() : null;
-            if (hall == null || hall.Count == 0) { _hall.SetText(T(SeasonKeys.HallEmpty)); return; }
-            var sb = new System.Text.StringBuilder();
-            for (int i = hall.Count - 1, shown = 0; i >= 0 && shown < HallRows; i--, shown++)
+            int n = hall != null ? hall.Count : 0;
+            _hallEmpty.gameObject.SetActive(n == 0);
+            for (int i = 0; i < HallRows; i++)
             {
-                var h = hall[i];
-                sb.Append(string.IsNullOrEmpty(h.HeirName) ? F(SeasonKeys.HallRowNone, "n", h.SeasonId) : F(SeasonKeys.HallRow, "n", h.SeasonId, "name", h.HeirName, "total", h.Total));
-                sb.Append('\n');
+                var r = _hallRows[i];
+                r.Root.gameObject.SetActive(i < n);
+                if (i >= n) continue;
+                var h = hall[n - 1 - i];
+                bool heir = !string.IsNullOrEmpty(h.HeirName);
+                r.Mark.gameObject.SetActive(heir);
+                r.Name.SetText(heir ? h.HeirName : T(SeasonKeys.HallNone));
+                r.Name.Text.color = heir ? (i == 0 ? UiTheme.Gold : UiTheme.Chalk) : UiTheme.SlateBlue;
+                r.Sub.SetText(heir ? F(SeasonKeys.HallLine, "n", h.SeasonId, "total", h.Total) : F(SeasonKeys.HallLine + "_none", "n", h.SeasonId));
             }
-            _hall.SetText(sb.ToString());
         }
 
+        /// <summary>위 리그로. 되돌릴 수 없으므로 한 번 묻는다(ui-assets.md 4.25절).</summary>
         void OnOptUp()
+        {
+            if (_svc == null || _waiting) return;
+            Screens?.Confirm(SeasonKeys.OptUpTitle, SeasonKeys.OptUpBody, true, ok => { if (ok) OptUp(); });
+        }
+
+        void OptUp()
         {
             if (_svc == null || _waiting) return;
             var r = _svc.OptUpLeague(out _);
@@ -397,107 +545,6 @@ namespace Wizard.Solo.Screens.Online
             string code = RoomServer.Normalize(_watchCode.text);
             if (string.IsNullOrEmpty(code) || code.Length != RoomServer.CodeLength) { Say(T(OnlineKeys.ErrorCode), false); return; }
             Close("watch:" + code);
-        }
-
-        // ------------------------------------------------------------ 순위표 탭
-
-        void PickBoard(int pick)
-        {
-            _boardPick = pick;
-            for (int i = 0; i < _boardButtons.Count; i++) _boardButtons[i].Picked = i == pick;
-            var kind = Kinds[pick];
-            int league = _info != null ? _info.League : 0;
-            int arg = kind == BoardKind.Character ? pick - 6 : (kind == BoardKind.RankedLeague || kind == BoardKind.Heir ? league : 0);
-            var rows = _svc != null && !_waiting ? _svc.Board(kind, arg) : null;
-            int n = rows != null ? rows.Count : 0;
-            _boardEmpty.gameObject.SetActive(n == 0);
-            for (int i = 0; i < BoardRows; i++)
-            {
-                if (i >= n) { _boardLines[i].SetText(string.Empty); continue; }
-                var b = rows[i];
-                string text;
-                if (kind == BoardKind.RankedLeague) text = F(SeasonKeys.BoardRowRated, "rank", b.Rank, "name", b.Name, "score", N(b.Score), "w", b.Wave, "l", b.Stage);
-                else if (kind == BoardKind.Heir) text = F(SeasonKeys.BoardRowHeir, "rank", b.Rank, "name", b.Name, "score", N(b.Score), "runs", b.Stage, "games", b.Wave);
-                else text = F(SeasonKeys.BoardRow, "rank", b.Rank, "name", b.Name, "score", N(b.Score), "wave", b.Wave, "stage", b.Stage);
-                _boardLines[i].SetText(text);
-            }
-        }
-
-        // ------------------------------------------------------------ 우편함 탭
-
-        string MailText(MailItem m)
-        {
-            var sb = new System.Text.StringBuilder();
-            sb.Append(T(SeasonKeys.MailReason + (m.Reason ?? AccountStore.MailSystem)));
-            if (m.Gold > 0) sb.Append("  ·  ").Append(F(SeasonKeys.MailGold, "gold", N(m.Gold)));
-            if (m.Items != null)
-                foreach (var kv in m.Items) sb.Append("  ·  ").Append(T(kv.Key)).Append(" ×").Append(kv.Value);
-            return sb.ToString();
-        }
-
-        void RefreshMail()
-        {
-            _mail = _svc != null && !_waiting ? _svc.Mail() ?? new List<MailItem>() : new List<MailItem>();
-            _mailHead.SetText(F(SeasonKeys.MailHead, "n", _mail.Count));
-            _mailEmpty.gameObject.SetActive(_mail.Count == 0);
-            for (int i = 0; i < _mailRows.Count; i++)
-            {
-                bool on = i < _mail.Count;
-                _mailRows[i].Root.gameObject.SetActive(on);
-                if (on) _mailRows[i].Text.SetText(MailText(_mail[i]));
-            }
-        }
-
-        void ClaimRow(int k)
-        {
-            if (k < _mail.Count) Claim(_mail[k].Id);
-        }
-
-        void Claim(long mailId)
-        {
-            if (_svc == null || _waiting) return;
-            var r = _svc.ClaimMail(mailId);
-            Say(r == null ? T(OnlineKeys.ErrorServer) : T(SeasonKeys.MailResult + r.Value), r == AccountStore.MailResult.Ok);
-            RefreshMail();
-        }
-
-        // ------------------------------------------------------------ 차단·신고 탭
-
-        void RefreshSafety()
-        {
-            _blocked = _svc != null && !_waiting ? _svc.Blocked() ?? new List<FriendInfo>() : new List<FriendInfo>();
-            _blockedHead.SetText(F(SeasonKeys.SafeBlockedHead, "n", _blocked.Count));
-            _blockedEmpty.gameObject.SetActive(_blocked.Count == 0);
-            for (int i = 0; i < _blockRows.Count; i++)
-            {
-                bool on = i < _blocked.Count;
-                _blockRows[i].Root.gameObject.SetActive(on);
-                if (on) _blockRows[i].Name.SetText(_blocked[i].Name);
-            }
-        }
-
-        void OnBlock()
-        {
-            if (_svc == null || _waiting) return;
-            var r = _svc.Block(_safeName.text);
-            Say(r == null ? T(OnlineKeys.ErrorServer) : T(SeasonKeys.BlockResult + r.Value), r == AccountStore.BlockResult.Ok);
-            if (r == AccountStore.BlockResult.Ok) _safeName.text = string.Empty;
-            RefreshSafety();
-        }
-
-        void Unblock(int k)
-        {
-            if (_svc == null || _waiting || k >= _blocked.Count) return;
-            var r = _svc.Unblock(_blocked[k].Id);
-            Say(r == null ? T(OnlineKeys.ErrorServer) : T(SeasonKeys.BlockResult + r.Value), r == AccountStore.BlockResult.Ok);
-            RefreshSafety();
-        }
-
-        void OnReport(int reason)
-        {
-            if (_svc == null || _waiting) return;
-            var r = _svc.Report(_safeName.text, reason);
-            Say(r == null ? T(OnlineKeys.ErrorServer) : T(SeasonKeys.ReportResult + r.Value), r == AccountStore.ReportResult.Ok);
         }
     }
 }

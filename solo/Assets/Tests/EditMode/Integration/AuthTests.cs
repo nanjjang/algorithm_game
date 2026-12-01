@@ -28,8 +28,10 @@ namespace Wizard.Solo.Tests.Integration
             public bool Enabled { get; set; } = true;
             public readonly List<string> To = new List<string>();
             public string LastBody;
+            public bool Broken;
             public bool Send(string toAddress, string subject, string textBody, out string error)
             {
+                if (Broken) { error = "http 500"; return false; }
                 lock (To) { To.Add(toAddress); LastBody = textBody; }
                 error = null;
                 return true;
@@ -158,6 +160,119 @@ namespace Wizard.Solo.Tests.Integration
             Assert.AreEqual(AuthError.WrongLogin, Await(OnlineAuth.EmailLogin(_k.Db, "nobody@example.com", "whatever password")).Error);
         }
 
+        // ------------------------------------------------------------ 서버 한도
+
+        static byte[] LastReply(INetPipe p)
+        {
+            byte[] last = null;
+            while (p.TryReceive(out var d)) last = d;
+            return last;
+        }
+
+        [Test]
+        public void Throttle_IsPerAddress_OwnerIsNotLockedOut()
+        {
+            var st = new AccountStore((string)null);
+            long now = DateTime.UtcNow.Ticks;
+            string attacker = AccountStore.LoginKey("a@example.com", "10.0.0.1");
+            for (int i = 0; i < 20; i++) st.LoginFailed(attacker, now);
+            Assert.Greater(st.ThrottleSeconds(attacker, now), 0);
+            Assert.AreEqual(0, st.ThrottleSeconds(AccountStore.LoginKey("a@example.com", "10.0.0.2"), now));
+            st.ClearThrottle("A@example.com");
+            Assert.AreEqual(0, st.ThrottleSeconds(attacker, now));
+        }
+
+        [Test]
+        public void Email_SimultaneousTries_AreCountedBeforeHashing()
+        {
+            using (var k = new IntegrationKit())
+            {
+                var server = new RoomServer(k.Db, null, 7) { AllowInsecureAuth = true };
+                var clients = new List<LoopbackPipe>();
+                for (int i = 0; i < 12; i++)
+                {
+                    LoopbackPipe.CreatePair(out var serverEnd, out var clientEnd);
+                    server.Accept(serverEnd);
+                    var m = new NetWriter(NetMsg.EmailLogin);
+                    m.Str("many@example.com"); m.Str("guess number " + i);
+                    clientEnd.Send(m.ToArray());
+                    clients.Add(clientEnd);
+                }
+                server.Tick();
+                Assert.LessOrEqual(server.PendingJobs, 5, "five tries reach the hash, the rest are refused");
+            }
+        }
+
+        [Test]
+        public void DeviceRegister_IsLimited_PerAddress()
+        {
+            using (var k = new IntegrationKit())
+            {
+                var server = new RoomServer(k.Db, null, 7);
+                var listener = new TcpPipeListener(0, bindAll: false);
+                try
+                {
+                    var errors = new List<AuthError>();
+                    int made = 0;
+                    for (int i = 0; i < 11; i++)
+                    {
+                        var c = TcpPipe.Connect("127.0.0.1", listener.Port);
+                        var m = new NetWriter(NetMsg.Register);
+                        m.Str("가입" + i); m.Str(new string('k', 40) + i);
+                        c.Send(m.ToArray());
+                        byte[] reply = null;
+                        for (int t = 0; t < 2000 && reply == null; t++)
+                        {
+                            INetPipe p = listener.Poll();
+                            if (p != null) server.Accept(p);
+                            server.Tick();
+                            Thread.Sleep(2);
+                            reply = LastReply(c);
+                        }
+                        Assert.IsNotNull(reply);
+                        if ((NetMsg)reply[0] == NetMsg.AuthOk) made++;
+                        else { var r = new NetReader(reply); r.Byte(); errors.Add((AuthError)r.Byte()); }
+                        c.Close();
+                    }
+                    Assert.AreEqual(10, made);
+                    CollectionAssert.AreEqual(new[] { AuthError.Throttled }, errors);
+                }
+                finally { listener.Stop(); }
+            }
+        }
+
+        [Test]
+        public void Listener_LimitsConnections_MessageSize_AndRate()
+        {
+            var listener = new TcpPipeListener(0, bindAll: false);
+            var clients = new List<TcpPipe>();
+            var accepted = new List<TcpPipe>();
+            try
+            {
+                for (int i = 0; i < NetLimits.MaxConnectionsPerAddress + 4; i++) clients.Add(TcpPipe.Connect("127.0.0.1", listener.Port));
+                for (int t = 0; t < 200; t++) { var p = listener.Poll(); if (p != null) accepted.Add(p); Thread.Sleep(1); }
+                Assert.AreEqual(NetLimits.MaxConnectionsPerAddress, accepted.Count);
+
+                for (int i = 0; i < NetLimits.MessageBurst * 3; i++) clients[0].Send(new byte[] { 1 });
+                Thread.Sleep(50);
+                int got = 0;
+                while (got < NetLimits.MessageBurst * 3 && accepted[0].TryReceive(out _)) got++;
+                Assert.GreaterOrEqual(got, 1);
+                Assert.Less(got, NetLimits.MessageBurst * 2, "one drain is bounded");
+
+                // 머리(길이)만 보고 끊는다.
+                clients[1].Send(new byte[NetLimits.ClientMessageBytes + 1]);
+                for (int t = 0; t < 200 && accepted[1].Connected; t++) { accepted[1].TryReceive(out _); Thread.Sleep(1); }
+                Assert.IsFalse(accepted[1].Connected);
+            }
+            finally
+            {
+                foreach (var c in clients) c?.Close();
+                foreach (var p in accepted) p.Close();
+                listener.Stop();
+            }
+        }
+
         [Test]
         public void Password_IsRefused_OnPlainConnection()
         {
@@ -271,11 +386,12 @@ namespace Wizard.Solo.Tests.Integration
             var su = Await(OnlineAuth.EmailSignup(_k.Db, "lost@example.com", "the old password", "잃은마법사"));
             Assert.IsTrue(su.Ok);
             string oldSecret = su.Account.Secret;
+            VerifyMail(mail);
 
             var req = Await(OnlineAuth.RecoveryRequest(_k.Db, "Lost@Example.com"));
             Assert.IsTrue(req.CodeSent, "request " + req.Error);
-            Assert.AreEqual(1, mail.Count);
-            Assert.AreEqual("Lost@Example.com", mail.To[0]);
+            Assert.AreEqual(2, mail.Count);
+            Assert.AreEqual("Lost@Example.com", mail.To[1]);
             string code = mail.LastCode;
             Assert.AreEqual(6, code.Length);
 
@@ -283,7 +399,7 @@ namespace Wizard.Solo.Tests.Integration
             var again = Await(OnlineAuth.RecoveryRequest(_k.Db, "lost@example.com"));
             Assert.AreEqual(AuthError.Throttled, again.Error);
             Assert.Greater(again.WaitSeconds, 0);
-            Assert.AreEqual(1, mail.Count);
+            Assert.AreEqual(2, mail.Count);
 
             // 틀린 코드 / 약한 비밀번호는 안 바뀐다(약한 비밀번호는 코드를 쓰지 않는다).
             Assert.AreEqual(AuthError.BadCode, Await(OnlineAuth.RecoveryConfirm(_k.Db, "lost@example.com", code == "000000" ? "111111" : "000000", "the new password")).Error);
@@ -322,6 +438,7 @@ namespace Wizard.Solo.Tests.Integration
             _server.Mailer = mail;
             _server.RecoveryMailEnabled = true;
             Assert.IsTrue(Await(OnlineAuth.EmailSignup(_k.Db, "burn@example.com", "the old password", "태운마법사")).Ok);
+            VerifyMail(mail);
             Assert.IsTrue(Await(OnlineAuth.RecoveryRequest(_k.Db, "burn@example.com")).CodeSent);
             string code = mail.LastCode;
             string wrong = code == "000000" ? "111111" : "000000";
@@ -337,6 +454,130 @@ namespace Wizard.Solo.Tests.Integration
             Assert.IsFalse(Await(OnlineAuth.Info(_k.Db)).RecoveryMail);
             Assert.AreEqual(AuthError.MailOff, Await(OnlineAuth.RecoveryRequest(_k.Db, "a@example.com")).Error);
             Assert.AreEqual(AuthError.MailOff, Await(OnlineAuth.RecoveryConfirm(_k.Db, "a@example.com", "123456", "the new password")).Error);
+        }
+
+        // ------------------------------------------------------------ 이메일 확인
+
+        /// <summary>지금 로그인한 계정의 이메일을 확인한다(코드 받기 → 넣기).</summary>
+        void VerifyMail(FakeMailer mail)
+        {
+            Assert.IsTrue(Await(OnlineAuth.VerifySend(_k.Db)).VerifySent);
+            Assert.AreEqual(AccountStore.VerifyResult.Ok, Await(OnlineAuth.VerifyConfirm(_k.Db, mail.LastCode)).Verify);
+        }
+
+        FakeMailer MailOn()
+        {
+            var mail = new FakeMailer();
+            _server.Mailer = mail;
+            _server.RecoveryMailEnabled = true;
+            return mail;
+        }
+
+        [Test]
+        public void Verify_Signup_IsUnverified_UntilCode()
+        {
+            Start(tls: true);
+            var mail = MailOn();
+            var su = Await(OnlineAuth.EmailSignup(_k.Db, "fresh@example.com", "a brand new secret", "새마법사"));
+            Assert.IsTrue(su.Ok);
+            Assert.IsTrue(su.EmailUnverified);
+            Assert.IsTrue(su.MailOn);
+            Assert.IsTrue(OnlineAccount.Load().EmailUnverified, "kept on the device so the menu can show it");
+            using (var svc = OnlineService.Open(_k.Db)) Assert.IsNotNull(svc, "unverified accounts can still play");
+            Assert.AreEqual(AccountStore.VerifyResult.Expired, Await(OnlineAuth.VerifyConfirm(_k.Db, "123456")).Verify, "no code yet");
+
+            var sent = Await(OnlineAuth.VerifySend(_k.Db));
+            Assert.IsTrue(sent.VerifySent, "send " + sent.Error);
+            Assert.Greater(sent.WaitSeconds, 50);
+            Assert.AreEqual("fresh@example.com", mail.To[0]);
+            string code = mail.LastCode;
+            Assert.AreEqual(6, code.Length);
+            Assert.AreEqual(AuthError.Throttled, Await(OnlineAuth.VerifySend(_k.Db)).Error, "60 s cooldown");
+
+            var wrong = Await(OnlineAuth.VerifyConfirm(_k.Db, code == "000000" ? "111111" : "000000"));
+            Assert.AreEqual(AccountStore.VerifyResult.Wrong, wrong.Verify);
+            Assert.AreEqual(4, wrong.AttemptsLeft);
+            Assert.AreEqual(AccountStore.VerifyResult.Ok, Await(OnlineAuth.VerifyConfirm(_k.Db, code)).Verify);
+            Assert.IsFalse(OnlineAccount.Load().EmailUnverified);
+            lock (_server) Assert.IsTrue(_server.Accounts.FindByEmail("fresh@example.com").EmailVerified);
+            Assert.IsFalse(Await(OnlineAuth.EmailLogin(_k.Db, "fresh@example.com", "a brand new secret")).EmailUnverified);
+            Assert.AreEqual(AccountStore.VerifyResult.Ok, Await(OnlineAuth.VerifySend(_k.Db)).Verify, "already verified: no more mail");
+            Assert.AreEqual(1, mail.Count);
+        }
+
+        [Test]
+        public void Verify_UnverifiedAddress_GetsNoResetCode()
+        {
+            Start(tls: true);
+            var mail = MailOn();
+            Assert.IsTrue(Await(OnlineAuth.EmailSignup(_k.Db, "un@example.com", "a brand new secret", "미확인")).Ok);
+            Assert.IsTrue(Await(OnlineAuth.RecoveryRequest(_k.Db, "un@example.com")).CodeSent, "same answer");
+            Assert.AreEqual(0, mail.Count);
+        }
+
+        [Test]
+        public void Verify_LegacyAccount_CanStillRecover_AndBecomesVerified()
+        {
+            Start(tls: true);
+            var mail = MailOn();
+            Assert.IsTrue(Await(OnlineAuth.EmailSignup(_k.Db, "legacy@example.com", "the old password", "옛마법사")).Ok);
+            lock (_server) AccountStore.X(_server.Accounts.FindByEmail("legacy@example.com").Profile).EmailVerifyRule = false; // 확인 절차가 생기기 전에 가입
+            Assert.IsTrue(Await(OnlineAuth.RecoveryRequest(_k.Db, "legacy@example.com")).CodeSent);
+            Assert.AreEqual(1, mail.Count);
+            Assert.IsTrue(Await(OnlineAuth.RecoveryConfirm(_k.Db, "legacy@example.com", mail.LastCode, "the new password")).PasswordReset);
+            lock (_server) Assert.IsTrue(_server.Accounts.FindByEmail("legacy@example.com").EmailVerified);
+        }
+
+        [Test]
+        public void Verify_MailOff_And_MailBroken()
+        {
+            Start(tls: true);
+            var su = Await(OnlineAuth.EmailSignup(_k.Db, "off@example.com", "a brand new secret", "꺼진이"));
+            Assert.IsTrue(su.Ok);
+            Assert.IsFalse(su.MailOn);
+            Assert.AreEqual(AuthError.MailOff, Await(OnlineAuth.VerifySend(_k.Db)).Error);
+            MailOn().Broken = true;
+            Assert.AreEqual(AuthError.MailFailed, Await(OnlineAuth.VerifySend(_k.Db)).Error);
+        }
+
+        [Test]
+        public void Verify_NeedsLogin()
+        {
+            using (var k = new IntegrationKit())
+            {
+                var server = new RoomServer(k.Db, null, 7) { AllowInsecureAuth = true, RecoveryMailEnabled = true, Mailer = new FakeMailer() };
+                foreach (var kind in new[] { NetMsg.EmailVerifySend, NetMsg.EmailVerifyConfirm })
+                {
+                    LoopbackPipe.CreatePair(out var serverEnd, out var clientEnd);
+                    server.Accept(serverEnd);
+                    var m = new NetWriter(kind);
+                    m.Str("123456");
+                    clientEnd.Send(m.ToArray());
+                    server.Tick();
+                    var r = new NetReader(LastReply(clientEnd));
+                    Assert.AreEqual(NetMsg.AuthFail, (NetMsg)r.Byte());
+                    Assert.AreEqual(AuthError.WrongLogin, (AuthError)r.Byte());
+                }
+            }
+        }
+
+        [Test]
+        public void Verify_Limits_FiveTries_FifteenMinutes_FivePerDay()
+        {
+            var st = new AccountStore((string)null);
+            Assert.AreEqual(AccountStore.SignupResult.Ok, st.CreateEmailAccount("lim@example.com", "한도", "s", "h", out var rec));
+            long now = DateTime.UtcNow.Ticks, min = TimeSpan.TicksPerMinute;
+            string code = st.BeginVerify(rec, now), wrong = code == "000000" ? "111111" : "000000";
+            for (int i = 4; i > 0; i--) { Assert.AreEqual(AccountStore.VerifyResult.Wrong, st.ConfirmVerify(rec, wrong, now, out int left)); Assert.AreEqual(i, left); }
+            Assert.AreEqual(AccountStore.VerifyResult.Expired, st.ConfirmVerify(rec, wrong, now, out _));
+            Assert.AreEqual(AccountStore.VerifyResult.Expired, st.ConfirmVerify(rec, code, now, out _), "burned");
+            Assert.AreEqual(60, st.VerifyWaitSeconds(rec, now));
+            code = st.BeginVerify(rec, now + 2 * min);
+            Assert.AreEqual(AccountStore.VerifyResult.Expired, st.ConfirmVerify(rec, code, now + 18 * min, out _), "15 minutes");
+            for (int i = 0; i < 3; i++) st.BeginVerify(rec, now + (20 + 2 * i) * min);
+            Assert.Greater(st.VerifyWaitSeconds(rec, now + 60 * min), 3600, "five a day");
+            Assert.AreEqual(0, st.VerifyWaitSeconds(rec, now + TimeSpan.TicksPerDay));
+            Assert.AreEqual("a***@d***.net", AccountStore.MaskEmail("alice@daum.net"));
         }
 
         [Test]

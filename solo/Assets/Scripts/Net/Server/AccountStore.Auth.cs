@@ -101,6 +101,7 @@ namespace Wizard.Solo.Net
             rec.PwSalt = pwSalt;
             rec.PwHash = pwHash;
             rec.PwIter = PasswordIterations;
+            X(rec.Profile).EmailVerifyRule = true;
             Add(rec);
             Save();
             return SignupResult.Ok;
@@ -172,31 +173,66 @@ namespace Wizard.Solo.Net
             => rec == null ? (byte)0 : !string.IsNullOrEmpty(rec.GoogleSub) ? (byte)2 : !string.IsNullOrEmpty(rec.PwHash) ? (byte)1 : (byte)0;
 
         // ------------------------------------------------------------ 로그인 실패 대기(13-ui-flows 3.3)
+        // 열쇠는 "이메일|IP"다: 남이 틀려도 주인은 자기 자리에서 들어올 수 있다. IP·이메일 전체의 상한은 RoomServer가 센다.
 
-        sealed class Throttle { public int Fails; public long UntilTicks; }
+        sealed class Throttle { public int Fails; public long UntilTicks, LastTicks; }
         readonly Dictionary<string, Throttle> _throttle = new Dictionary<string, Throttle>();
+        const int ThrottleEntriesMax = 10_000;
 
-        /// <summary>그 이메일로 지금 시도해도 되나. 아니면 남은 초.</summary>
-        public int ThrottleSeconds(string email, long nowTicks)
+        public static string LoginKey(string email, string address) => EmailKey(email) + "|" + (address ?? string.Empty);
+
+        /// <summary>그 열쇠로 지금 시도해도 되나. 아니면 남은 초.</summary>
+        public int ThrottleSeconds(string key, long nowTicks)
         {
-            if (email == null || !_throttle.TryGetValue(EmailKey(email), out var t) || t.UntilTicks <= nowTicks) return 0;
+            if (key == null || !_throttle.TryGetValue(key, out var t) || t.UntilTicks <= nowTicks) return 0;
             return (int)Math.Ceiling((t.UntilTicks - nowTicks) / (double)TimeSpan.TicksPerSecond);
         }
 
-        /// <summary>틀림 하나를 센다: 5번째부터 1초에서 두 배씩(최대 15분) 기다리게 한다.</summary>
-        public void LoginFailed(string email, long nowTicks)
+        /// <summary>시도 하나를 틀림으로 먼저 센다(해시를 계산하기 전. 맞으면 LoginSucceeded가 지운다):
+        /// 5번째부터 1초에서 두 배씩(최대 15분) 기다리게 한다.</summary>
+        public void LoginFailed(string key, long nowTicks)
         {
-            if (email == null) return;
-            string k = EmailKey(email);
-            if (!_throttle.TryGetValue(k, out var t)) _throttle[k] = t = new Throttle();
-            t.Fails++;
-            if (t.Fails >= 5)
+            if (key == null) return;
+            if (!_throttle.TryGetValue(key, out var t))
             {
-                double sec = Math.Min(15 * 60, Math.Pow(2, t.Fails - 5));
-                t.UntilTicks = nowTicks + (long)(sec * TimeSpan.TicksPerSecond);
+                if (_throttle.Count >= ThrottleEntriesMax) PruneThrottle(nowTicks);
+                _throttle[key] = t = new Throttle();
             }
+            t.Fails++;
+            Delay(t, nowTicks);
         }
 
-        public void LoginSucceeded(string email) { if (email != null) _throttle.Remove(EmailKey(email)); }
+        /// <summary>이미 센 시도가 틀린 것으로 끝났다: 기다림을 지금부터 다시 잰다.</summary>
+        public void LoginFailureSettled(string key, long nowTicks)
+        {
+            if (key != null && _throttle.TryGetValue(key, out var t)) Delay(t, nowTicks);
+        }
+
+        static void Delay(Throttle t, long nowTicks)
+        {
+            t.LastTicks = nowTicks;
+            if (t.Fails < 5) return;
+            double sec = Math.Min(15 * 60, Math.Pow(2, t.Fails - 5));
+            t.UntilTicks = nowTicks + (long)(sec * TimeSpan.TicksPerSecond);
+        }
+
+        void PruneThrottle(long nowTicks)
+        {
+            var old = new List<string>();
+            foreach (var kv in _throttle) if (nowTicks - kv.Value.LastTicks > TimeSpan.TicksPerHour) old.Add(kv.Key);
+            foreach (var k in old) _throttle.Remove(k);
+        }
+
+        public void LoginSucceeded(string key) { if (key != null) _throttle.Remove(key); }
+
+        /// <summary>비밀번호를 바꿨다: 그 이메일의 모든 자리의 대기를 지운다.</summary>
+        public void ClearThrottle(string email)
+        {
+            if (email == null) return;
+            string prefix = EmailKey(email) + "|";
+            var mine = new List<string>();
+            foreach (var k in _throttle.Keys) if (k.StartsWith(prefix, StringComparison.Ordinal)) mine.Add(k);
+            foreach (var k in mine) _throttle.Remove(k);
+        }
     }
 }

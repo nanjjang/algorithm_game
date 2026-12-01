@@ -21,6 +21,9 @@ namespace Wizard.Solo.Net
         public const int MaxRooms = 200;
         /// <summary>판 전 빈 방을 지우기까지(틱). 만든 사람이 Hello를 보내기 전의 틈을 넉넉히 준다.</summary>
         public const int EmptyRoomTicks = 60 * 10;
+        /// <summary>로그인하지 않고 아무것도 보내지 않는 연결을 끊기까지(틱). Google 첫 가입의 이름 고르기(표 10분)를 기다린다.</summary>
+        public const int IdleGuestTicks = 60 * 60 * 10;
+        readonly Dictionary<INetPipe, int> _idle = new Dictionary<INetPipe, int>();
 
         readonly IContentDb _content;
         readonly Func<SimModuleSet> _modules;
@@ -67,9 +70,19 @@ namespace Wizard.Solo.Net
             for (int i = _pending.Count - 1; i >= 0; i--)
             {
                 var pipe = _pending[i];
-                if (!pipe.Connected) { _pending.RemoveAt(i); _authed.Remove(pipe); continue; }
+                if (!pipe.Connected) { _pending.RemoveAt(i); _authed.Remove(pipe); _idle.Remove(pipe); continue; }
                 if (_jobs.ContainsKey(pipe)) continue; // 비밀번호 해시·Google 확인 중
-                if (!pipe.TryReceive(out var data)) continue;
+                if (!pipe.TryReceive(out var data))
+                {
+                    if (!_authed.ContainsKey(pipe))
+                    {
+                        _idle.TryGetValue(pipe, out int quiet);
+                        if (++quiet < IdleGuestTicks) _idle[pipe] = quiet;
+                        else { pipe.Close(); _pending.RemoveAt(i); _idle.Remove(pipe); }
+                    }
+                    continue;
+                }
+                _idle.Remove(pipe);
                 if (TryAccountMessage(pipe, data)) continue; // 이메일·Google·서버 정보: 연결은 그대로(또는 끊음)
                 if (TryAuth(pipe, data)) continue; // 계정 메시지면 연결은 그대로 기다린다
                 if (TryService(pipe, data)) continue; // 강화·순위표: 답하고 연결은 그대로
@@ -116,42 +129,79 @@ namespace Wizard.Solo.Net
             return string.Empty;
         }
 
-        /// <summary>Register·Login이면 처리하고 true(실패면 끊는다).</summary>
+        /// <summary>Register·Login이면 처리하고 true(실패면 끊는다). 기기 비밀의 해시는 따로 스레드에서 계산한다.</summary>
         bool TryAuth(INetPipe pipe, byte[] data)
         {
             if (data == null || data.Length == 0) return false;
             var kind = (NetMsg)data[0];
             if (kind != NetMsg.Register && kind != NetMsg.Login) return false;
-            AccountRecord rec = null;
-            AuthError err = AuthError.WrongLogin;
             try
             {
                 var r = new NetReader(data);
                 r.Byte();
-                if (kind == NetMsg.Register)
-                {
-                    string name = r.Str(), secret = r.Str();
-                    var res = Accounts.Register(name, secret, out rec);
-                    if (res == AccountStore.RegisterResult.BadName) err = AuthError.BadName;
-                    else if (res == AccountStore.RegisterResult.NameTaken) err = AuthError.NameTaken;
-                    else if (res == AccountStore.RegisterResult.BadSecret) err = AuthError.BadSecret;
-                    if (rec != null) Log?.Invoke("[room-server] account " + rec.Id + " registered");
-                }
+                if (kind == NetMsg.Register) DeviceRegister(pipe, r.Str(), r.Str());
                 else
                 {
                     long id = r.Long();
-                    rec = Accounts.Login(id, r.Str());
+                    DeviceLogin(pipe, id, r.Str());
                 }
             }
-            catch (Exception) { rec = null; }
-            if (rec == null)
+            catch (Exception) { Fail(pipe, AuthError.WrongLogin); }
+            return true;
+        }
+
+        static AuthError ErrorOf(AccountStore.RegisterResult r)
+            => r == AccountStore.RegisterResult.BadName ? AuthError.BadName
+             : r == AccountStore.RegisterResult.NameTaken ? AuthError.NameTaken
+             : r == AccountStore.RegisterResult.BadSecret ? AuthError.BadSecret : AuthError.ServerError;
+
+        void DeviceRegister(INetPipe pipe, string name, string secret)
+        {
+            var check = Accounts.CheckRegister(name, secret);
+            if (check != AccountStore.RegisterResult.Ok) { Fail(pipe, ErrorOf(check)); return; }
+            if (Busy(pipe)) return;
+            int wait = TakeSignup(pipe);
+            if (wait > 0) { Fail(pipe, AuthError.Throttled, wait); return; }
+            string salt = AccountStore.NewSalt(), hash = null;
+            StartJob(pipe, () => hash = AccountStore.HashDeviceSecret(secret, salt), () =>
             {
-                Fail(pipe, err);
-                return true;
+                var res = Accounts.CreateDeviceAccount(name, salt, hash, out var rec);
+                if (res != AccountStore.RegisterResult.Ok) { Fail(pipe, ErrorOf(res)); return; }
+                Log?.Invoke("[room-server] account " + rec.Id + " registered");
+                Authed(pipe, rec);
+            });
+        }
+
+        void DeviceLogin(INetPipe pipe, long id, string secret)
+        {
+            // 로그인 표는 가벼워 바로 본다.
+            var bySession = Accounts.LoginBySession(id, secret);
+            if (bySession != null) { Authed(pipe, bySession); return; }
+            long now = DateTime.UtcNow.Ticks;
+            string address = AddressOf(pipe);
+            int wait = _failsByAddress.WaitSeconds(address, now);
+            if (wait > 0) { Fail(pipe, AuthError.Throttled, wait); return; }
+            if (!Accounts.TryDeviceCredential(id, secret, out var rec, out var salt, out var want))
+            {
+                _failsByAddress.Add(address, now);
+                Fail(pipe, AuthError.WrongLogin);
+                return;
             }
+            if (Busy(pipe)) return;
+            _failsByAddress.Add(address, now);
+            bool ok = false;
+            StartJob(pipe, () => ok = AccountStore.SameHash(AccountStore.HashDeviceSecret(secret, salt), want), () =>
+            {
+                if (!ok || Accounts.Peek(id) != rec) { Fail(pipe, AuthError.WrongLogin); return; }
+                _failsByAddress.Undo(address);
+                Authed(pipe, Accounts.Seen(rec));
+            });
+        }
+
+        void Authed(INetPipe pipe, AccountRecord rec)
+        {
             _authed[pipe] = rec;
             SendAuthOk(pipe, rec, null);
-            return true;
         }
 
         readonly Random _dice = new Random();

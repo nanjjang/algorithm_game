@@ -36,13 +36,20 @@ namespace Wizard.Solo.App
         static void AutoBoot()
         {
             if (SceneManager.GetActiveScene().name != MainSceneName) return;
+            // 업데이트 교체 모드: 옛 게임 파일을 이 버전으로 바꾸고 꺼진다(다른 것은 세우지 않는다).
+            if (!Application.isEditor && Wizard.Solo.Update.UpdateInstaller.RequestedByCommandLine())
+            {
+                Wizard.Solo.Update.UpdateInstaller.RunFromCommandLine();
+                return;
+            }
             // 전용 협동 서버(11-online.md 3단계): 화면·프로필 없이 서버만 세운다.
             if (!Application.isEditor && Wizard.Solo.Net.DedicatedServer.RequestedByCommandLine())
             {
                 Wizard.Solo.Net.DedicatedServer.Launch(Wizard.Solo.Net.DedicatedServer.PortFromCommandLine(Wizard.Solo.Screens.Online.CoopLobbyModel.DefaultPort));
                 return;
             }
-            Boot(new BootOptions { BuildVersion = Application.version });
+            var boot = Boot(new BootOptions { BuildVersion = Application.version });
+            if (!Application.isEditor && !Application.isBatchMode) Wizard.Solo.Update.AppUpdater.Launch(boot != null && boot.Context != null ? boot.Context.Content : null);
         }
 
         /// <summary>앱을 세운다. 앞서 세운 것이 있으면 먼저 걷는다.</summary>
@@ -66,7 +73,7 @@ namespace Wizard.Solo.App
             _current = boot;
             ApplySavedDisplay(boot);
             ApplyFramePacing();
-            OpenFirstScreen(boot, options.InputOverride == null);
+            OpenFirstScreen(boot);
             return boot;
         }
 
@@ -114,20 +121,11 @@ namespace Wizard.Solo.App
         public static ScreenId FirstScreen(BootResult boot) =>
             boot != null && boot.FirstRun ? ScreenId.FirstRunPrompt : ScreenId.Title;
 
-        /// <summary>첫 실행 인트로를 트는가: 첫 실행, 사람 입력, 영상 파일이 있을 때.</summary>
-        public static bool PlaysIntro(BootResult boot, bool humanInput) =>
-            humanInput && boot != null && boot.FirstRun
-            && Wizard.Solo.Screens.Start.CinematicScreen.Available(Wizard.Solo.Screens.Start.CinematicScreen.IntroVideo);
-
-        static void OpenFirstScreen(BootResult boot, bool humanInput)
+        static void OpenFirstScreen(BootResult boot)
         {
             var ctx = boot != null ? boot.Context : null;
             if (ctx == null || ctx.Screens == null) return;
             ctx.Screens.Push(FirstScreen(boot), FirstScreenArgs(boot));
-            // 인트로는 첫 화면(연출 감도 물음) 위에 얹는다. 끝나거나 건너뛰면 닫혀 물음이 드러난다.
-            if (PlaysIntro(boot, humanInput))
-                ctx.Screens.Push(ScreenId.Cinematic,
-                    Wizard.Solo.Screens.Start.CinematicScreen.ArgsFor(Wizard.Solo.Screens.Start.CinematicScreen.IntroVideo, ScreenId.None, null));
         }
 
         /// <summary>세운 것을 전부 걷는다(판을 끝내고 입력원을 놓고 GameObject를 부순다). 세운 것이 없으면 아무것도 안 한다.</summary>

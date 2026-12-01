@@ -1,0 +1,7 @@
+{
+  "_note": "앱 안 업데이트(Docs/17-app-update.md). feed = 최신 릴리스의 서명된 목록, key = 배포 개인 키(저장소 밖)의 공개 짝. 키를 바꾸면 이미 설치된 게임은 더는 업데이트를 받지 못한다.",
+  "feed": "https://github.com/nanjjang/algorithm_game/releases/latest/download/update.json",
+  "page": "https://github.com/nanjjang/algorithm_game/releases/latest",
+  "key_modulus": "0pdDFLW/I0sbTld3gWbHLoYoK1HbaaYY7jwkYZIgOwgRm5osarGKpQs6MnjXmT5ubzArlC5jgKIsnGQk37nQJ0Qh6a1GkcCOvSLow4xfdMH8BvSNInCYmcRiIWPDsd2zL7HH7UwkRQGfg5CuI30UOyRg1+5traOy8hFqwsbfGdG7Ev+zUuPoRkgsRgpvkRT8GOxPrDADZWKFceWHtgCFGXxHfChPMH6tAyRTkfoLpVnXoN9jPMgTOoi0CGict9jrzZUpWB8P7C8n48YYd3qOFdcvtcNtz3WOvvivplTju+H0ntTf3+iNOzkipzuen2YeA31fFxzwPc6r3Q+jhexQAWMgCVZov7mXsOxlJ1cs0B7soB76yT5GWVqKhw3kbjTnIRPkWk5sxt8vcKJL8MD8vLOUTHKSFRmS92HV7nlzlDvSiwSrhOFh2miBi/Rsvd2F7mlLu7bylI74QmxN4aSR5EE+cEjKi3NGlH88DORtDZbf7HaCGM6fJkcRqpN9Ydd/",
+  "key_exponent": "AQAB"
+}

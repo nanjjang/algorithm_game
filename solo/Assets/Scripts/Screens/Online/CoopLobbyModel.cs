@@ -65,6 +65,7 @@ namespace Wizard.Solo.Screens.Online
             if (svc != null)
             {
                 if (svc.Profile != null) Profile = svc.Profile;
+                if (Account != null && !svc.IsGuest) Account = OnlineAccount.Load() ?? Account; // 이메일 확인 여부가 새로 적혔다
                 svc.Dispose();
             }
             else if (OnlineService.LastAuthFailed) AuthRejected = true;
@@ -511,6 +512,23 @@ namespace Wizard.Solo.Screens.Online
         public const string RecoverSent = "str.online.recover.sent";
         public const string RecoverDone = "str.online.recover.done";
         public const string RecoverResend = "str.online.recover.resend";
+        public const string VerifyTitle = "str.email_verify.title";
+        public const string VerifySentTo = "str.email_verify.sent_to";
+        public const string VerifyCode = "str.email_verify.code";
+        public const string VerifyConfirm = "str.email_verify.confirm";
+        public const string VerifyLater = "str.email_verify.later";
+        public const string VerifyLaterWarning = "str.email_verify.later_warning";
+        public const string VerifyResend = "str.email_verify.resend";
+        public const string VerifyResendWait = "str.email_verify.resend_wait";
+        public const string VerifyAttemptsLeft = "str.email_verify.attempts_left";
+        public const string VerifyWaitSec = "str.online.verify.wait_sec";
+        public const string VerifyDone = "str.online.verify.done";
+        public const string VerifyWrong = "str.online.verify.wrong";
+        public const string VerifyExpired = "str.online.verify.expired";
+        public const string VerifyMailOff = "str.signup.mail_off_note";
+        public const string EmailUnverifiedLine = "str.main_menu.email_unverified_line";
+        public const string EmailUnverifiedTag = "str.main_menu.email_unverified_tag";
+        public const string EmailSendCode = "str.settings.account.send_code";
         public const string LoginBack = "str.online.login.back";
         public const string LoginWorking = "str.online.login.working";
         public const string LoginNeedName = "str.online.login.need_name";

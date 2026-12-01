@@ -311,6 +311,9 @@ namespace Wizard.Solo.Net
 
         public long PlaySeconds;
 
+        /// <summary>이메일 확인 절차가 생긴 뒤에 가입했다: 주소를 확인해야 비밀번호 재설정 코드를 보낸다(AccountStore.CanRecover).</summary>
+        public bool EmailVerifyRule;
+
         /// <summary>이번 시즌의 일반 판(점수 높은 순, 최대 SeasonTopRuns개)·캐릭터별 최고·판 수.</summary>
         public int SeasonId;
         public List<RunBrief> SeasonTop = new List<RunBrief>();

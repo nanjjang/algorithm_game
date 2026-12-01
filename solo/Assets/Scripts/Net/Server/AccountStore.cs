@@ -103,8 +103,9 @@ namespace Wizard.Solo.Net
         public string Name;
         public string Salt;
         public string SecretHash;
-        /// <summary>이메일 계정: 가입한 주소(보이는 꼴 그대로, 없으면 null). 확인 메일은 아직 보내지 않는다(복구 메일 꺼짐).</summary>
+        /// <summary>이메일 계정: 가입한 주소(보이는 꼴 그대로, 없으면 null).</summary>
         public string Email;
+        /// <summary>그 주소를 확인했다(메일로 받은 코드). 확인 전에도 로그인·플레이는 된다.</summary>
         public bool EmailVerified;
         /// <summary>비밀번호: 소금 친 PBKDF2-SHA256(반복 PwIter번). 비밀번호 자체는 저장하지 않는다.</summary>
         public string PwSalt, PwHash;
@@ -173,19 +174,39 @@ namespace Wizard.Solo.Net
         public RegisterResult Register(string name, string secret, out AccountRecord rec)
         {
             rec = null;
+            var check = CheckRegister(name, secret);
+            if (check != RegisterResult.Ok) return check;
+            string salt = NewSalt();
+            return CreateDeviceAccount(name, salt, HashDeviceSecret(secret, salt), out rec);
+        }
+
+        /// <summary>해시를 계산하기 전의 검사(메인 스레드).</summary>
+        public RegisterResult CheckRegister(string name, string secret)
+        {
             name = CleanName(name);
             if (string.IsNullOrEmpty(name) || name.Length < NameMin) return RegisterResult.BadName;
             if (string.IsNullOrEmpty(secret) || secret.Length < 32) return RegisterResult.BadSecret;
             if (_byName.ContainsKey(Key(name))) return RegisterResult.NameTaken;
-            var salt = new byte[16];
-            using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(salt);
+            return RegisterResult.Ok;
+        }
+
+        /// <summary>기기 비밀의 해시. 무겁다 — 서버는 메인 스레드 밖에서 부른다.</summary>
+        public static string HashDeviceSecret(string secret, string saltB64) => Hash(secret, Convert.FromBase64String(saltB64));
+
+        /// <summary>검사와 해시를 마친 기기 계정을 만든다. 그사이 이름이 잡혔으면 실패.</summary>
+        public RegisterResult CreateDeviceAccount(string name, string saltB64, string secretHash, out AccountRecord rec)
+        {
+            rec = null;
+            name = CleanName(name);
+            if (string.IsNullOrEmpty(name) || name.Length < NameMin) return RegisterResult.BadName;
+            if (_byName.ContainsKey(Key(name))) return RegisterResult.NameTaken;
             string now = DateTime.UtcNow.ToString("o");
             rec = new AccountRecord
             {
                 Id = _data.NextId++,
                 Name = name,
-                Salt = Convert.ToBase64String(salt),
-                SecretHash = Hash(secret, salt),
+                Salt = saltB64,
+                SecretHash = secretHash,
             };
             rec.Profile.AccountId = rec.Id;
             rec.Profile.Name = name;
@@ -201,15 +222,32 @@ namespace Wizard.Solo.Net
         /// <summary>(id, 비밀)이 맞으면 그 계정. 아니면 null.</summary>
         public AccountRecord Login(long id, string secret)
         {
-            if (secret == null || !_byId.TryGetValue(id, out var rec)) return null;
-            if (!SessionValid(rec, secret, DateTime.UtcNow.Ticks))
-            {
-                // 옛 기기 계정: 기기가 만든 비밀(PBKDF2).
-                if (string.IsNullOrEmpty(rec.Salt) || string.IsNullOrEmpty(rec.SecretHash)) return null;
-                byte[] salt;
-                try { salt = Convert.FromBase64String(rec.Salt); } catch (Exception) { return null; }
-                if (!FixedEquals(Hash(secret, salt), rec.SecretHash)) return null;
-            }
+            var bySession = LoginBySession(id, secret);
+            if (bySession != null) return bySession;
+            if (!TryDeviceCredential(id, secret, out var rec, out var salt, out var want)) return null;
+            return SameHash(HashDeviceSecret(secret, salt), want) ? Seen(rec) : null;
+        }
+
+        /// <summary>로그인 표(가벼운 SHA-256)로 들어온다. 아니면 null.</summary>
+        public AccountRecord LoginBySession(long id, string secret)
+            => secret != null && _byId.TryGetValue(id, out var rec) && SessionValid(rec, secret, DateTime.UtcNow.Ticks) ? Seen(rec) : null;
+
+        /// <summary>옛 기기 계정(기기가 만든 비밀, PBKDF2): 해시를 따로 스레드에서 맞춰 볼 재료.</summary>
+        public bool TryDeviceCredential(long id, string secret, out AccountRecord rec, out string saltB64, out string secretHash)
+        {
+            saltB64 = secretHash = null;
+            rec = null;
+            if (secret == null || !_byId.TryGetValue(id, out rec)) return false;
+            if (string.IsNullOrEmpty(rec.Salt) || string.IsNullOrEmpty(rec.SecretHash)) return false;
+            try { Convert.FromBase64String(rec.Salt); } catch (Exception) { return false; }
+            saltB64 = rec.Salt;
+            secretHash = rec.SecretHash;
+            return true;
+        }
+
+        /// <summary>로그인한 시각을 적는다.</summary>
+        public AccountRecord Seen(AccountRecord rec)
+        {
             rec.Profile.LastSeenAt = DateTime.UtcNow.ToString("o");
             Touch(rec.Id);
             return rec;

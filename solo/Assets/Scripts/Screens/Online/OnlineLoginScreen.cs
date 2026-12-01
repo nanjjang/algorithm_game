@@ -14,14 +14,17 @@ namespace Wizard.Solo.Screens.Online
     /// 야영지 밤 장면 위, 왼쪽에 "서버 명부" 판(S-0301 서버 카드 그림을 머리에), 오른쪽은 장면(모닥불과 지금 캐릭터)이 그대로 보인다.
     /// 탭 두 개(로그인 / 새 계정) · 이메일 · 비밀번호(가림 점 + 눈) · [들어가기] · 또는 · [Google 계정으로 계속] · [비밀번호를 잊었다](복구 메일 꺼짐 꼬리표).
     /// 서버 일은 전부 Task — 기다리는 동안 버튼 자리에 작은 모닥불(K-44)이 돈다. Google 첫 가입이면 이름 정하기 판으로 바뀐다.
-    /// 로그인하면 Close(true)로 부른 화면에 돌아간다(OnResult). 뒤로 가면 Close(null).
+    /// 이메일로 가입하면 확인 코드 판으로 바뀐다(13-ui-flows 3.4, 인자 VerifyArg면 바로 그 판). 로그인하면 Close(true)로 부른 화면에 돌아간다(OnResult). 뒤로 가면 Close(null).
     /// </summary>
     public sealed class OnlineLoginScreen : ScreenBase
     {
         const float BoardX = 120f, BoardY = 72f, BoardW = 640f, BoardH = 936f, Pad = 56f;
         const float FieldW = BoardW - 2f * Pad;
 
-        enum Mode { Login, Signup, NeedName, Recover }
+        /// <summary>화면 인자(bool): 로그인해 있는 계정의 이메일 확인 판만 연다.</summary>
+        public const string VerifyArg = "verify";
+
+        enum Mode { Login, Signup, NeedName, Recover, Verify }
 
         Mode _mode = Mode.Login;
         RectTransform _board, _loginGroup, _nameGroup, _hero, _tabs;
@@ -30,6 +33,11 @@ namespace Wizard.Solo.Screens.Online
         UInputField _email, _password, _password2, _name, _googleName, _code, _newPassword;
         RectTransform _emailRow, _passwordRow, _password2Row, _nameRow, _emailNote, _lowerBlock, _orGroup, _codeRow, _newPasswordRow;
         int _recoverStep; // 0 = 이메일을 넣고 코드 받기, 1 = 코드와 새 비밀번호
+        UiLabel _verifyNote, _resendWait;
+        bool _verifyOnly;
+        /// <summary>확인 코드를 다시 보낼 수 있는 때(realtimeSinceStartup).</summary>
+        float _resendAt;
+        int _resendShown = -1;
         UiLabel _working, _needNameTitle;
         UImage _spinner;
         UiLabel _mailOffTag;
@@ -81,7 +89,9 @@ namespace Wizard.Solo.Screens.Online
             _password2Row = UiKit.Node(_loginGroup, "Password2Row", 0f, 0f, BoardW, 80f);
             _password2 = OnlineUi.Field(Ctx, Focus, _password2Row, T(OnlineKeys.LoginPassword2), T(OnlineKeys.LoginPassword2Hint), Pad, 0f, FieldW, AccountStore.PasswordMax, true, UiFontId.F24, captionColor: muted);
             _codeRow = UiKit.Node(_loginGroup, "CodeRow", 0f, 0f, BoardW, 80f);
-            _code = OnlineUi.Field(Ctx, Focus, _codeRow, T(OnlineKeys.RecoverCode), T(OnlineKeys.RecoverCodeHint), Pad, 0f, FieldW, 12, false, UiFontId.F24, captionColor: muted);
+            _code = OnlineUi.Field(Ctx, Focus, _codeRow, T(OnlineKeys.RecoverCode), T(OnlineKeys.RecoverCodeHint), Pad, 0f, FieldW, 6, false, UiFontId.F24, captionColor: muted);
+            _code.onValidateInput = (s, i, c) => c >= '0' && c <= '9' ? c : '\0'; // 코드는 숫자 6자리
+            _verifyNote = UiKit.Label(Ctx, _loginGroup, string.Empty, UiFontId.F16, Pad, 0f, FieldW, 32f, body, TextAnchor.MiddleCenter);
             _newPasswordRow = UiKit.Node(_loginGroup, "NewPasswordRow", 0f, 0f, BoardW, 80f);
             _newPassword = OnlineUi.Field(Ctx, Focus, _newPasswordRow, T(OnlineKeys.RecoverNewPassword), T(OnlineKeys.LoginPasswordHint), Pad, 0f, FieldW, AccountStore.PasswordMax, true, UiFontId.F24, captionColor: muted);
 
@@ -106,6 +116,7 @@ namespace Wizard.Solo.Screens.Online
             else _google = UiKit.Button(Ctx, _orGroup, T(OnlineKeys.LoginGoogle), Pad, 116f, FieldW, 56f, StartGoogle, UiButtonStyle.Medium, Focus);
             _forgot = UiKit.Button(Ctx, _lowerBlock, T(OnlineKeys.LoginForgot), Pad, 188f, 220f, 32f, Forgot, UiButtonStyle.Plain, Focus, null, UiFontId.F16);
             if (paper && _forgot.Label != null) { _forgot.LabelColor = accent; _forgot.Refresh(); } // 바탕 없는 글 단추: 양피지 위 분필은 안 읽힌다
+            _resendWait = UiKit.Label(Ctx, _lowerBlock, string.Empty, UiFontId.F16, Pad, 92f, FieldW, 32f, muted, TextAnchor.MiddleCenter);
             _mailOffTag = OnlineUi.Tag(Ctx, _lowerBlock, T(OnlineKeys.LoginMailOffTag), Pad + 228f, 192f, UiTheme.Amber);
             _error = OnlineUi.Error(Ctx, _lowerBlock, Pad, 236f, FieldW, warn);
 
@@ -116,7 +127,7 @@ namespace Wizard.Solo.Screens.Online
             _nameSubmit = UiKit.Button(Ctx, _nameGroup, T(OnlineKeys.LoginNeedNameSubmit), Pad, 500f, FieldW, 64f, SubmitGoogleName, UiButtonStyle.Primary, Focus);
             _nameError = OnlineUi.Error(Ctx, _nameGroup, Pad, 580f, FieldW, warn);
 
-            _back = UiKit.Button(Ctx, _board, T(OnlineKeys.LoginBack), Pad, BoardH - 72f, 180f, 40f, () => Close(), UiButtonStyle.Small, Focus, null, UiFontId.F16);
+            _back = UiKit.Button(Ctx, _board, T(OnlineKeys.LoginBack), Pad, BoardH - 72f, 180f, 40f, () => { if (_mode == Mode.Verify) Later(); else Close(); }, UiButtonStyle.Small, Focus, null, UiFontId.F16);
             UiKit.Label(Ctx, _board, T(OnlineKeys.LoginSecureNote), UiFontId.F12, Pad + 196f, BoardH - 72f, FieldW - 196f, 40f, muted, TextAnchor.MiddleRight, wrap: true);
         }
 
@@ -147,7 +158,10 @@ namespace Wizard.Solo.Screens.Online
             _info = null;
             _infoTask = OnlineAuth.Info(Ctx != null ? Ctx.Content : null);
             _authTask = null;
-            SetMode(Mode.Login);
+            _verifyOnly = args != null && args.Get(VerifyArg, false) && OnlineAccount.Load() != null;
+            _resendAt = 0f;
+            if (_verifyOnly) StartVerify(true);
+            else SetMode(Mode.Login);
             Focus.SetCursor(0, false);
         }
 
@@ -166,24 +180,28 @@ namespace Wizard.Solo.Screens.Online
         void SetMode(Mode m)
         {
             _mode = m;
-            bool signup = m == Mode.Signup, need = m == Mode.NeedName, recover = m == Mode.Recover;
+            bool signup = m == Mode.Signup, need = m == Mode.NeedName, recover = m == Mode.Recover, verify = m == Mode.Verify;
             if (m != Mode.Recover) _recoverStep = 0;
             _loginGroup.gameObject.SetActive(!need);
             _nameGroup.gameObject.SetActive(need);
             _tabLogin.On = m == Mode.Login;
             _tabSignup.On = signup;
-            _tabs.gameObject.SetActive(!recover);
+            _tabs.gameObject.SetActive(!recover && !verify);
+            _emailRow.gameObject.SetActive(!verify);
+            _verifyNote.gameObject.SetActive(verify);
+            _code.image.color = Color.white;
             bool step2 = recover && _recoverStep == 1;
             _nameRow.gameObject.SetActive(signup);
-            _passwordRow.gameObject.SetActive(!recover);
+            _passwordRow.gameObject.SetActive(!recover && !verify);
             _password2Row.gameObject.SetActive(signup || step2);
-            _codeRow.gameObject.SetActive(step2);
+            _codeRow.gameObject.SetActive(step2 || verify);
             _newPasswordRow.gameObject.SetActive(step2);
             _emailNote.gameObject.SetActive(signup);
-            _orGroup.gameObject.SetActive(!recover);
+            _orGroup.gameObject.SetActive(!recover && !verify);
             _forgot.gameObject.SetActive(!recover || step2);
             _forgot.SetText(T(recover ? OnlineKeys.RecoverResend : OnlineKeys.LoginForgot));
-            _title.SetText(T(recover ? OnlineKeys.RecoverTitle : OnlineKeys.LoginTitle));
+            _back.SetText(T(verify && !_verifyOnly ? OnlineKeys.VerifyLater : OnlineKeys.LoginBack));
+            _title.SetText(T(verify ? OnlineKeys.VerifyTitle : recover ? OnlineKeys.RecoverTitle : OnlineKeys.LoginTitle));
             // 새 계정·비밀번호 찾기는 칸이 많아 머리 그림을 접고 제목·탭을 위로 올린다.
             _hero.gameObject.SetActive(!signup && !recover);
             UiKit.Place(_title.Rect, Pad, signup || recover ? 28f : 276f, FieldW, 44f);
@@ -191,8 +209,13 @@ namespace Wizard.Solo.Screens.Online
             UiKit.Place(_tabs, 0f, top, BoardW, 48f);
             // 칸 배치: 이메일 → [메모] → [이름] → 비밀번호 → [비밀번호 확인] → 아래 묶음.
             float y = recover ? 96f : top + 64f;
-            UiKit.Place(_emailRow, 0f, y, BoardW, 80f);
-            y += 80f;
+            if (verify)
+            {
+                UiKit.Place(_verifyNote.Rect, Pad, 340f, FieldW, 32f);
+                UiKit.Place(_codeRow, 0f, 388f, BoardW, 80f);
+                y = 468f;
+            }
+            else { UiKit.Place(_emailRow, 0f, y, BoardW, 80f); y += 80f; }
             if (step2)
             {
                 UiKit.Place(_codeRow, 0f, y, BoardW, 80f); y += 80f;
@@ -200,10 +223,12 @@ namespace Wizard.Solo.Screens.Online
             }
             if (signup) { UiKit.Place(_emailNote, Pad, y - 6f, FieldW, 22f); y += 20f; }
             if (signup) { UiKit.Place(_nameRow, 0f, y, BoardW, 80f); y += 80f; }
-            if (!recover) { UiKit.Place(_passwordRow, 0f, y, BoardW, 80f); y += 80f; }
+            if (!recover && !verify) { UiKit.Place(_passwordRow, 0f, y, BoardW, 80f); y += 80f; }
             if (signup || step2) { UiKit.Place(_password2Row, 0f, y, BoardW, 80f); y += 80f; }
             UiKit.Place(_lowerBlock, 0f, y + 12f, BoardW, 360f);
-            _submit.SetText(T(recover ? (step2 ? OnlineKeys.RecoverSubmit : OnlineKeys.RecoverSend) : signup ? OnlineKeys.LoginSubmitSignup : OnlineKeys.LoginSubmit));
+            _submit.SetText(T(verify ? OnlineKeys.VerifyConfirm : recover ? (step2 ? OnlineKeys.RecoverSubmit : OnlineKeys.RecoverSend) : signup ? OnlineKeys.LoginSubmitSignup : OnlineKeys.LoginSubmit));
+            if (!verify) UiKit.Place(_forgot.Rect, Pad, 188f, 220f, 32f);
+            UiKit.Place(_error.Root, Pad, verify ? 140f : 236f, FieldW, 32f);
             _error.Set(null);
             Refresh();
         }
@@ -220,12 +245,83 @@ namespace Wizard.Solo.Screens.Online
             _google.DisabledReasonKey = googleOn ? null : OnlineKeys.LoginGoogleOff;
             _tabLogin.Enabled = !busy;
             _tabSignup.Enabled = !busy;
-            _mailOffTag.transform.parent.gameObject.SetActive(_mode != Mode.Recover && (_info == null || !_info.RecoveryMail));
+            _mailOffTag.transform.parent.gameObject.SetActive(_mode != Mode.Recover && _mode != Mode.Verify && (_info == null || !_info.RecoveryMail));
             _nameSubmit.Enabled = !busy;
+            _back.Enabled = !(busy && _mode == Mode.Verify);
+            _resendShown = -1;
+            UpdateResend();
+        }
+
+        /// <summary>[다시 보내기]: 60초(서버가 준 초)가 지나야 켜지고, 그동안 남은 시간을 적는다.</summary>
+        void UpdateResend()
+        {
+            if (_mode != Mode.Verify) { _forgot.Enabled = true; _resendWait.gameObject.SetActive(false); return; }
+            int left = Mathf.Max(0, Mathf.CeilToInt(_resendAt - Time.realtimeSinceStartup));
+            _forgot.Enabled = left == 0 && !Busy;
+            if (left == _resendShown) return;
+            _resendShown = left;
+            UiKit.Place(_forgot.Rect, Pad, 92f, FieldW, 32f);
+            _forgot.SetText(T(OnlineKeys.VerifyResend));
+            // 꺼진 글 단추는 양피지 위에서 읽히지 않는다: 기다리는 동안은 글로 적는다.
+            _forgot.gameObject.SetActive(left == 0);
+            _resendWait.gameObject.SetActive(left > 0);
+            _resendWait.SetText(F(OnlineKeys.VerifyResendWait, "time", F(OnlineKeys.VerifyWaitSec, "sec", left)));
+        }
+
+        /// <summary>이메일 확인 판을 연다. send면 코드도 보낸다.</summary>
+        void StartVerify(bool send)
+        {
+            var acct = OnlineAccount.Load();
+            _code.text = string.Empty;
+            _verifyNote.SetText(F(OnlineKeys.VerifySentTo, "email", AccountStore.MaskEmail(acct != null ? acct.Email : null)));
+            SetMode(Mode.Verify);
+            if (send) SendVerify();
+        }
+
+        void SendVerify()
+        {
+            if (Busy) return;
+            _authTask = OnlineAuth.VerifySend(Ctx != null ? Ctx.Content : null);
+            _error.Set(null);
+            _code.image.color = Color.white;
+            Refresh();
+        }
+
+        /// <summary>[나중에 하기]: 가입 직후면 경고를 한 번 보여 주고 넘어간다. 로그인은 이미 되어 있다.</summary>
+        void Later()
+        {
+            if (Busy) return;
+            if (_verifyOnly || Screens == null) { Close(true); return; }
+            Screens.Confirm(OnlineKeys.VerifyLater, OnlineKeys.VerifyLaterWarning, false, ok => { if (ok) Close(true); });
+        }
+
+        /// <summary>이메일 확인 판에서 받은 답.</summary>
+        void FinishVerify(AuthResult r)
+        {
+            string error = null;
+            bool bad = false;
+            if (r.Verify == AccountStore.VerifyResult.Ok)
+            {
+                PlayUi(UiSounds.ConfirmCheck);
+                Screens?.Toast(T(OnlineKeys.VerifyDone));
+                Close(true);
+                return;
+            }
+            if (r.VerifySent) { _code.text = string.Empty; _resendAt = Time.realtimeSinceStartup + r.WaitSeconds; }
+            else if (r.Verify == AccountStore.VerifyResult.Wrong) { bad = true; error = T(OnlineKeys.VerifyWrong) + " · " + F(OnlineKeys.VerifyAttemptsLeft, "n", r.AttemptsLeft); }
+            else if (r.Verify == AccountStore.VerifyResult.Expired) { bad = true; error = T(OnlineKeys.VerifyExpired); }
+            // 방금 보낸 코드가 아직 살아 있을 수 있다: 남은 시간만 적고 코드 칸은 그대로 쓴다.
+            else if (r.Error == AuthError.Throttled) _resendAt = Time.realtimeSinceStartup + r.WaitSeconds;
+            else if (r.Error == AuthError.MailOff) error = T(OnlineKeys.VerifyMailOff);
+            else error = ErrorText(r);
+            _error.Set(error);
+            _code.image.color = bad ? UiTheme.Amber : Color.white;
+            Refresh();
         }
 
         public override void Tick(float dt)
         {
+            UpdateResend();
             if (Screens != null)
                 Screens.CaptureKeys = _email.isFocused || _password.isFocused || _password2.isFocused || _name.isFocused || _googleName.isFocused || _code.isFocused || _newPassword.isFocused;
             HandleKeys();
@@ -233,7 +329,7 @@ namespace Wizard.Solo.Screens.Online
             {
                 _info = _infoTask.Status == TaskStatus.RanToCompletion ? _infoTask.Result : null;
                 _infoTask = null;
-                if (_info == null) _error.Set(T(OnlineKeys.LoginNoServer));
+                if (_info == null && _mode != Mode.Verify) _error.Set(T(OnlineKeys.LoginNoServer));
                 Refresh();
             }
             if (_googleFlow != null && _googleFlow.Result.IsCompleted)
@@ -261,6 +357,7 @@ namespace Wizard.Solo.Screens.Online
             {
                 var order = _mode == Mode.Signup ? new[] { _email, _name, _password, _password2 }
                     : _mode == Mode.Recover ? (_recoverStep == 1 ? new[] { _email, _code, _newPassword, _password2 } : new[] { _email })
+                    : _mode == Mode.Verify ? new[] { _code }
                     : new[] { _email, _password };
                 for (int i = 0; i < order.Length; i++)
                     if (order[i].isFocused) { order[(i + 1) % order.Length].Select(); order[(i + 1) % order.Length].ActivateInputField(); break; }
@@ -282,6 +379,7 @@ namespace Wizard.Solo.Screens.Online
 
         void Finish(AuthResult r)
         {
+            if (_mode == Mode.Verify) { FinishVerify(r); return; }
             if (r.CodeSent)
             {
                 _recoverStep = 1;
@@ -305,6 +403,11 @@ namespace Wizard.Solo.Screens.Online
                 PlayUi(UiSounds.ConfirmCheck);
                 _pendingGoogle?.Dispose();
                 _pendingGoogle = null;
+                if (_mode == Mode.Signup && r.EmailUnverified)
+                {
+                    if (r.MailOn) { StartVerify(true); return; }
+                    Screens?.Toast(T(OnlineKeys.VerifyMailOff));
+                }
                 Close(true);
                 return;
             }
@@ -326,6 +429,14 @@ namespace Wizard.Solo.Screens.Online
         {
             if (Busy) return;
             var db = Ctx != null ? Ctx.Content : null;
+            if (_mode == Mode.Verify)
+            {
+                if (_code.text == null || _code.text.Length != 6) { _error.Set(T(OnlineKeys.RecoverCodeHint)); return; }
+                _authTask = OnlineAuth.VerifyConfirm(db, _code.text);
+                _error.Set(null);
+                Refresh();
+                return;
+            }
             string email = _email.text != null ? _email.text.Trim() : string.Empty;
             if (!AccountStore.IsValidEmail(email)) { _error.Set(T(OnlineKeys.LoginErrorPrefix + AuthError.BadEmail)); return; }
             if (_mode == Mode.Recover)
@@ -377,6 +488,7 @@ namespace Wizard.Solo.Screens.Online
         void Forgot()
         {
             if (Busy) return;
+            if (_mode == Mode.Verify) { if (Time.realtimeSinceStartup >= _resendAt) SendVerify(); return; }
             if (_mode == Mode.Recover) { _recoverStep = 0; SetMode(Mode.Recover); return; } // "코드를 다시 받기"
             // 서버에서 복구 메일이 꺼져 있으면 안내만(13-ui-flows 3.5 "복구 메일 꺼짐 안내").
             if (_info == null || !_info.RecoveryMail) { _error.Set(T(OnlineKeys.LoginMailOff)); return; }
@@ -386,6 +498,7 @@ namespace Wizard.Solo.Screens.Online
         public override bool OnBack()
         {
             if (_mode == Mode.NeedName) { _pendingGoogle?.Dispose(); _pendingGoogle = null; SetMode(Mode.Login); return true; }
+            if (_mode == Mode.Verify) { Later(); return true; }
             if (_mode == Mode.Recover) { SetMode(Mode.Login); return true; }
             Close();
             return true;

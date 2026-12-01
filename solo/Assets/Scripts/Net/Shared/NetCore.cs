@@ -108,7 +108,7 @@ namespace Wizard.Solo.Net
         PlazaEmote = 35,
         /// <summary>클라이언트 → 방 서버(맨 앞): 기기 계정 만들기. 몸 = 이름, 비밀. 응답 AuthOk/AuthFail, 이어서 다음 메시지로 길을 나눈다.</summary>
         Register = 40,
-        /// <summary>방 서버 → 클라이언트: 계정 확인됨. 몸 = 계정 id, 서버 프로필.</summary>
+        /// <summary>방 서버 → 클라이언트: 계정 확인됨. 몸 = 계정 id, 서버 프로필, 로그인 표, 이메일, 종류(byte), 이메일 미확인(bool), 서버 메일 켜짐(bool).</summary>
         AuthOk = 41,
         /// <summary>방 서버 → 클라이언트: 계정 실패. 몸 = AuthError(byte). 뒤이어 끊는다.</summary>
         AuthFail = 42,
@@ -248,6 +248,14 @@ namespace Wizard.Solo.Net
         RecoveryConfirm = 125,
         /// <summary>방 서버 → 클라이언트: 비밀번호를 바꿨다(그 계정의 로그인 표는 모두 지웠다). 몸 없음.</summary>
         RecoveryDone = 126,
+        /// <summary>클라이언트 → 방 서버(로그인 뒤, 암호화된 연결에서만): 내 이메일로 확인 코드를 보내 달라. 몸 없음. 응답 EmailVerifySent / EmailVerifyReply(이미 확인됨) / AuthFail(MailOff·MailFailed·Throttled).</summary>
+        EmailVerifySend = 127,
+        /// <summary>방 서버 → 클라이언트: 확인 코드를 보냈다. 몸 = 다시 보낼 수 있을 때까지(초, int).</summary>
+        EmailVerifySent = 128,
+        /// <summary>클라이언트 → 방 서버(로그인 뒤, 암호화된 연결에서만): 확인 코드. 몸 = 코드. 응답 EmailVerifyReply / AuthFail.</summary>
+        EmailVerifyConfirm = 129,
+        /// <summary>방 서버 → 클라이언트: 확인 결과. 몸 = AccountStore.VerifyResult(byte), 남은 횟수(int).</summary>
+        EmailVerifyReply = 130,
     }
 
     /// <summary>계정 실패 이유. AuthFail 몸 = 이유(byte), 기다릴 초(int).</summary>
@@ -259,9 +267,11 @@ namespace Wizard.Solo.Net
         BadCode = 14,
         /// <summary>서버에서 복구 메일이 꺼져 있다.</summary>
         MailOff = 15,
+        /// <summary>메일 사업자가 받지 않았다(잠시 뒤 다시).</summary>
+        MailFailed = 16,
     }
 
-    /// <summary>계정 종류(AuthOk 몸 끝).</summary>
+    /// <summary>계정 종류(AuthOk 몸. 뒤이어 이메일 미확인(bool), 서버 메일 켜짐(bool) — 옛 서버는 이 둘이 없다).</summary>
     public enum AccountKind : byte { Device = 0, Email = 1, Google = 2 }
 
     /// <summary>방 종류.</summary>

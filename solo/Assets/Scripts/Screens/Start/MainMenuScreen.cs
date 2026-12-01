@@ -43,7 +43,10 @@ namespace Wizard.Solo.Screens.Start
         MenuTimeOfDay _tod;
         bool _todKnown;
         PendingSettledPanel _pending;
+        UpdateButton _update;
         bool _subscribed;
+        UiButton _verify;
+        float _verifyPoll;
         int _shownChar = -1, _shownStage = -1;
 
         public override ScreenId Id => ScreenId.MainMenu;
@@ -111,10 +114,16 @@ namespace Wizard.Solo.Screens.Start
 
             // 서버 전용 묶음: 왼쪽 아래 조용한 설명 한 줄(고르면 오프라인 안내).
             BuildServerLine(content, lx, UiScale.RefHeight - BottomBarHeight - UiLayout.V(2) - 40f - top, UiLayout.ColW(7), 40f);
+            // 온라인 이메일 미확인(13-ui-flows 3.4): 확인할 때까지 계속 띄운다. 누르면 확인 코드 판.
+            const float VerifyW = 560f;
+            _verify = UiKit.Button(Ctx, content, T(Wizard.Solo.Screens.Online.OnlineKeys.EmailUnverifiedLine) + " · " + T(Wizard.Solo.Screens.Online.OnlineKeys.EmailSendCode),
+                UiLayout.ScreenW - UiLayout.Outer - VerifyW, UiLayout.V(2), VerifyW, 40f, OpenVerify, UiButtonStyle.Small, Focus, null, UiFontId.F16);
+            _verify.gameObject.SetActive(false);
             foreach (var mb in _buttons.Values)
             {
                 if (mb == null) continue;
                 if (mb.Background != null) mb.Background.enabled = false;
+                mb.GlowEnabled = false;
                 if (mb.Glow != null) mb.Glow.enabled = false;
             }
             Focus.CursorChanged = prev =>
@@ -271,6 +280,22 @@ namespace Wizard.Solo.Screens.Start
             if (art != null) UiKit.Image(chip, art.Icon("ui:I-C2/gold", 24), 16f, (ChipH - IconS) * 0.5f, IconS, IconS, null, false);
             _gold = UiKit.Label(Ctx, chip, string.Empty, UiFontId.F24, 16f + IconS + 8f, 0f, GoldW - IconS - 40f, ChipH, UiTheme.Gold,
                 TextAnchor.MiddleRight);
+            const float UpdateW = 320f;
+            _update = new UpdateButton(Ctx, TopBar, gx - 24f - UpdateW, gy, UpdateW, ChipH, Focus, () => Screens, RunActive);
+        }
+
+        void OpenVerify()
+        {
+            if (_pending != null && _pending.IsOpen) return;
+            var a = ScreenArgs.From(ScreenId.MainMenu).With(Wizard.Solo.Screens.Online.OnlineLoginScreen.VerifyArg, true);
+            a.OnResult = _ => RefreshVerify();
+            Screens?.Push(ScreenId.OnlineLogin, a);
+        }
+
+        void RefreshVerify()
+        {
+            var acct = Wizard.Solo.Net.OnlineAccount.Load();
+            if (_verify != null) _verify.gameObject.SetActive(acct != null && acct.EmailUnverified);
         }
 
         bool RunActive() => Ctx != null && Ctx.Session != null && Ctx.Session.HasRun;
@@ -282,9 +307,11 @@ namespace Wizard.Solo.Screens.Start
             base.OnEnter(args);
             if (!_subscribed && Ctx != null && Ctx.Profiles != null) { Ctx.Profiles.Saved += Refresh; _subscribed = true; }
             Refresh();
+            RefreshVerify();
             _todKnown = false;
             UpdateTimeOfDay();
             Focus.SetCursor(_expedition, false);
+            _update?.OnEnter();
             // 자동 정산 알림: 인자는 한 번 쓰고 버린다(D-68).
             var pending = StartFlow.TakePending(Args);
             if (pending != null)
@@ -414,7 +441,11 @@ namespace Wizard.Solo.Screens.Start
             // 판이 열리고 닫힌 것이 바뀌면 항목(강화, TV-133)을 다시 정한다. 정산은 판이 열린 채 저장하고(그때 Refresh가 강화를 숨긴다)
             // 그 뒤 EndRun을 하므로, 저장 신호만 믿으면 메뉴로 돌아왔을 때 강화가 숨은 채 남는다.
             if (_model != null && RunActive() != _refreshedWithRun) Refresh();
+            // 온라인 화면에서 돌아오면 OnEnter가 다시 오지 않는다: 2초마다 한 번 다시 본다.
+            _verifyPoll += dt;
+            if (_verifyPoll >= 2f) { _verifyPoll = 0f; RefreshVerify(); }
             UpdateRowMarks();
+            _update?.Tick();
             _animClock += dt;
             if (_charAnim != null && _charImage != null) { _charImage.sprite = _charAnim.At(_animClock); PlaceWand(_animClock); }
             if (_fireAnim != null && _campfire != null) _campfire.sprite = _fireAnim.At(_animClock);
@@ -425,6 +456,7 @@ namespace Wizard.Solo.Screens.Start
         void Open(MainMenuEntry e)
         {
             if (e == null || (_pending != null && _pending.IsOpen)) return;
+            _update?.OnLeave();
             if (e.Action == MainMenuAction.Exit)
             {
                 // D-36 [임시] 게임 종료, N-02 [임시] 확인 창 한 번.

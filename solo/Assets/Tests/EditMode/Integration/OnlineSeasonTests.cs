@@ -511,7 +511,12 @@ namespace Wizard.Solo.Tests.Integration
             return _server;
         }
 
-        void Ticks(int n) { for (int i = 0; i < n; i++) _server.Tick(); }
+        void Ticks(int n)
+        {
+            for (int i = 0; i < n; i++) _server.Tick();
+            // 비밀번호 해시(따로 스레드)가 끝나고 답이 나갈 때까지.
+            for (int i = 0; i < 2000 && _server.PendingJobs > 0; i++) { System.Threading.Thread.Sleep(2); _server.Tick(); }
+        }
 
         static byte[] Read(LoopbackPipe p, NetMsg kind)
         {

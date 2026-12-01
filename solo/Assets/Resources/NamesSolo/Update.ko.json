@@ -1,0 +1,13 @@
+{
+  "str.update.available": "업데이트 {version}",
+  "str.update.body_move": "이 자리에서는 업데이트할 수 없다. 게임을 응용 프로그램 폴더(윈도우는 쓸 수 있는 폴더)로 옮기고 다시 켜자. 다운로드 페이지를 열까?",
+  "str.update.done": "{version} 버전으로 업데이트했다",
+  "str.update.downloading": "받는 중 {percent}%",
+  "str.update.failed": "업데이트 다시 시도",
+  "str.update.failed_toast": "업데이트하지 못했다",
+  "str.update.move": "옮겨야 업데이트됨",
+  "str.update.ready": "다시 켜서 업데이트",
+  "str.update.restarting": "다시 켜는 중…",
+  "str.update.title_move": "게임을 옮겨야 한다",
+  "str.update.verifying": "확인하는 중…"
+}

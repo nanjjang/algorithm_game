@@ -23,6 +23,7 @@ namespace Wizard.Solo.Screens.Settings
         const float NameW = 460f, WidgetX = 500f, WidgetW = 460f, WidgetH = 40f;
 
         int _category;
+        Wizard.Solo.Net.OnlineAccount _online;
         UiScrollList _list;
         UiLabel _descTitle, _descBody;
         SettingsPreviewView _preview;
@@ -82,7 +83,8 @@ namespace Wizard.Solo.Screens.Settings
             _rowWidgets.Clear();
             MetaUi.ClearChildren(_list.Content);
             _list.Clear();
-            var rows = SettingsModel.Rows(Category);
+            _online = Wizard.Solo.Net.OnlineAccount.Load();
+            var rows = SettingsModel.Rows(Category, _online);
             for (int i = 0; i < rows.Count; i++) BuildRow(rows[i], i);
             Focus.Add(_defaults);
             Focus.Add(_close);
@@ -132,6 +134,19 @@ namespace Wizard.Solo.Screens.Settings
                     {
                         global::Wizard.Solo.Screens.Hints.HintBook.ResetAll(Ctx != null ? Ctx.Profile : null, Ctx != null ? Ctx.Profiles : null);
                         Screens?.Toast(T(SettingsModel.ResetHintsDoneKey));
+                    }, UiButtonStyle.Medium, Focus, null, UiFontId.F16);
+                    break;
+                case SettingsRowKind.Email:
+                    UiKit.Label(Ctx, rt, Wizard.Solo.Net.AccountStore.MaskEmail(_online.Email) + " · "
+                        + T(_online.EmailUnverified ? SettingsKeys.AccountEmailUnverified : SettingsKeys.AccountEmailVerified),
+                        UiFontId.F16, WidgetX + 8f, wy, WidgetW - 16f, WidgetH, _online.EmailUnverified ? UiTheme.Amber : UiTheme.Chalk, TextAnchor.MiddleLeft);
+                    break;
+                case SettingsRowKind.EmailVerify:
+                    w = UiKit.Button(Ctx, rt, T(SettingsKeys.AccountSendCode), WidgetX, wy, WidgetW, WidgetH, () =>
+                    {
+                        var a = ScreenArgs.From(ScreenId.Settings).With(Wizard.Solo.Screens.Online.OnlineLoginScreen.VerifyArg, true);
+                        a.OnResult = _ => Rebuild(0);
+                        Screens?.Push(ScreenId.OnlineLogin, a);
                     }, UiButtonStyle.Medium, Focus, null, UiFontId.F16);
                     break;
                 case SettingsRowKind.RestoreSave:

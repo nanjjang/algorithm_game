@@ -23,14 +23,14 @@
 
 ## 1. 게임 파일 올리기 (버전마다)
 
-Unity에서 Windows·macOS 빌드를 `solo/Builds/Windows`, `solo/Builds/macOS`로 뽑은 뒤:
-
 ```bash
-solo/Tools/release-download.sh v1.0.0 "첫 공개 버전"
+solo/Tools/build-release.sh 1.1.0
+solo/Tools/release-download.sh v1.1.0 "바뀐 점"
 ```
 
 스크립트는 `solo/Tools/installer/make-installers.sh`로 `Wizard-Setup.exe`와 `Wizard.dmg`를 만들어 올린다
 (`brew install makensis` 필요, macOS에서 실행). `.DS_Store`와 `*_BurstDebugInformation_DoNotShip` 폴더는 뺀다.
+게임 안 업데이트(`solo/Docs/17-app-update.md`)가 읽는 zip 둘과 서명된 `update.json`도 같이 올라간다.
 
 ## 2. 페이지 올리기 (한 번)
 

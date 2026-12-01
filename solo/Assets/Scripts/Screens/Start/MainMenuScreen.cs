@@ -43,6 +43,7 @@ namespace Wizard.Solo.Screens.Start
         MenuTimeOfDay _tod;
         bool _todKnown;
         PendingSettledPanel _pending;
+        UpdateButton _update;
         bool _subscribed;
         int _shownChar = -1, _shownStage = -1;
 
@@ -272,6 +273,8 @@ namespace Wizard.Solo.Screens.Start
             if (art != null) UiKit.Image(chip, art.Icon("ui:I-C2/gold", 24), 16f, (ChipH - IconS) * 0.5f, IconS, IconS, null, false);
             _gold = UiKit.Label(Ctx, chip, string.Empty, UiFontId.F24, 16f + IconS + 8f, 0f, GoldW - IconS - 40f, ChipH, UiTheme.Gold,
                 TextAnchor.MiddleRight);
+            const float UpdateW = 320f;
+            _update = new UpdateButton(Ctx, TopBar, gx - 24f - UpdateW, gy, UpdateW, ChipH, Focus, () => Screens, RunActive);
         }
 
         bool RunActive() => Ctx != null && Ctx.Session != null && Ctx.Session.HasRun;
@@ -286,6 +289,7 @@ namespace Wizard.Solo.Screens.Start
             _todKnown = false;
             UpdateTimeOfDay();
             Focus.SetCursor(_expedition, false);
+            _update?.OnEnter();
             // 자동 정산 알림: 인자는 한 번 쓰고 버린다(D-68).
             var pending = StartFlow.TakePending(Args);
             if (pending != null)
@@ -416,6 +420,7 @@ namespace Wizard.Solo.Screens.Start
             // 그 뒤 EndRun을 하므로, 저장 신호만 믿으면 메뉴로 돌아왔을 때 강화가 숨은 채 남는다.
             if (_model != null && RunActive() != _refreshedWithRun) Refresh();
             UpdateRowMarks();
+            _update?.Tick();
             _animClock += dt;
             if (_charAnim != null && _charImage != null) { _charImage.sprite = _charAnim.At(_animClock); PlaceWand(_animClock); }
             if (_fireAnim != null && _campfire != null) _campfire.sprite = _fireAnim.At(_animClock);
@@ -426,6 +431,7 @@ namespace Wizard.Solo.Screens.Start
         void Open(MainMenuEntry e)
         {
             if (e == null || (_pending != null && _pending.IsOpen)) return;
+            _update?.OnLeave();
             if (e.Action == MainMenuAction.Exit)
             {
                 // D-36 [임시] 게임 종료, N-02 [임시] 확인 창 한 번.

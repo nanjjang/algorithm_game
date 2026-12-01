@@ -256,5 +256,112 @@ namespace Wizard.Solo.Tests.PlayMode.Integration
             yield return RunFor(0.8f);
             yield return Shot("17-friends");
         }
+
+        /// <summary>시즌 화면의 네 탭과 순위표 종류(빈 표 포함)를 그린다(qa-season-*.png).</summary>
+        [UnityTest]
+        public IEnumerator Qa_SeasonScreen()
+        {
+            var ctx = _boot.Context;
+            ctx.Screens.Replace(ScreenId.MainMenu);
+            yield return RunFor(0.5f);
+            ctx.Screens.Push(ScreenId.CoopLobby, ScreenArgs.From(ScreenId.MainMenu));
+            yield return RunFor(0.8f);
+            CallEnum("SetMode", 1);
+            SetInput("_email", "qa@example.com");
+            SetInput("_name", "QA마법사");
+            SetInput("_password", "qa password 123");
+            SetInput("_password2", "qa password 123");
+            Call("Submit");
+            yield return WaitFor(() => Mgr.Stack.TopScreen.Id == ScreenId.CoopLobby, 10f);
+            Assert.AreEqual(ScreenId.CoopLobby, Mgr.Stack.TopScreen.Id);
+            ctx.Screens.PopTo(ScreenId.MainMenu);
+
+            // 기록이 하나도 없을 때
+            ctx.Screens.Push(ScreenId.OnlineSeason, ScreenArgs.From(ScreenId.MainMenu));
+            yield return RunFor(0.8f);
+            yield return Shot("season-00-empty");
+            Call("ShowTab", 1);
+            yield return RunFor(0.4f);
+            yield return Shot("season-01-board-empty");
+            ctx.Screens.Pop();
+            yield return RunFor(0.3f);
+
+            long me = OnlineAccount.Load().Id, now = DateTime.UtcNow.Ticks;
+            lock (_server)
+            {
+                var acc = _server.Accounts;
+                string[] names = { "별가루", "한밤중의마법사", "모닥불", "이슬", "느티나무아래", "돌멩이", "까마귀밥", "서리꽃", "달무리", "북두", "안개", "송곳니", "풀피리", "물수제비", "여우볕", "하늘소" };
+                for (int i = 0; i < names.Length; i++)
+                {
+                    acc.Register(names[i], new string((char)('a' + i), 40), out var a);
+                    Assert.IsNotNull(a, names[i]);
+                    for (int k = 0; k < 3; k++) acc.RecordRun(a.Id, 1 + (i + k) % 5, i % 9, 34 - i, 248300 - i * 13140 - k * 900, 10, 2, now + i);
+                    var x = AccountStore.X(a.Profile);
+                    x.Ranked[0].Games = 34; x.Ranked[0].Wins = 25 - i; x.Ranked[0].Losses = 9 + i; x.Ranked[0].Rating = 1820 - i * 31;
+                    x.SeasonRanked[0] = 34;
+                }
+                acc.Block(me, names[15]);
+                acc.Block(me, names[14]);
+                for (int k = 0; k < 4; k++) acc.RecordRun(me, 2, 5, 17, 121300 - k * 1500, 10, 2, now);
+                var mx = AccountStore.X(acc.Get(me).Profile);
+                mx.Ranked[0].Games = 31; mx.Ranked[0].Wins = 17; mx.Ranked[0].Losses = 14; mx.Ranked[0].Rating = 1571;
+                mx.SeasonRanked[0] = 31;
+                mx.PlaySeconds = 9300;
+                acc.SendMail(me, AccountStore.MailSeasonReward, 15000, new Dictionary<string, int> { { Ids.Item.StoneHigh, 3 }, { Ids.Item.StoneMid, 10 } }, null, now);
+                acc.SendMail(me, AccountStore.MailMarketSold, 855, null, null, now);
+                acc.SendMail(me, AccountStore.MailSystem, 0, new Dictionary<string, int> { { Ids.Item.Charm, 1 } }, null, now);
+                var hall = (List<SeasonArchive>)acc.Hall;
+                hall.Add(new SeasonArchive { SeasonId = 1, HeirName = "한밤중의마법사", HeirTotal = 962 });
+                hall.Add(new SeasonArchive { SeasonId = 2 });
+                hall.Add(new SeasonArchive { SeasonId = 3, HeirName = "별가루", HeirTotal = 988 });
+            }
+            ctx.Screens.Push(ScreenId.OnlineSeason, ScreenArgs.From(ScreenId.MainMenu));
+            yield return RunFor(0.8f);
+            yield return Shot("season-02-season");
+            Call("ShowTab", 1);
+            yield return RunFor(0.4f);
+            yield return Shot("season-03-board-overall");
+            Call("PickBoard", 5);
+            yield return RunFor(0.4f);
+            yield return Shot("season-04-board-duel");
+            Call("PickBoard", 6);
+            yield return RunFor(0.4f);
+            yield return Shot("season-05-board-heir");
+            Call("ShowTab", 2);
+            yield return RunFor(0.4f);
+            yield return Shot("season-06-mail");
+            Call("ShowTab", 3);
+            yield return RunFor(0.4f);
+            yield return Shot("season-07-safety");
+        }
+
+        /// <summary>메인 메뉴의 업데이트 단추 모습(qa-update-*.png). 아무것도 받지 않는다.</summary>
+        [UnityTest]
+        public IEnumerator Qa_UpdateButton()
+        {
+            // 새 릴리스가 없으면(확인 전·같은 버전) 단추가 없다.
+            UiButton UpdateBtn() => ((Wizard.Solo.Screens.Start.UpdateButton)Top.GetType().GetField("_update", BindingFlags.Instance | BindingFlags.NonPublic).GetValue(Top)).Button;
+            _boot.Context.Screens.Replace(ScreenId.MainMenu);
+            yield return RunFor(0.5f);
+            Assert.IsFalse(UpdateBtn().gameObject.activeSelf, "hidden: no updater");
+            try
+            {
+                Wizard.Solo.Update.AppUpdater.Fake(Wizard.Solo.Update.UpdateState.None, null, 0f);
+                yield return RunFor(0.5f);
+                Assert.IsFalse(UpdateBtn().gameObject.activeSelf, "hidden: no new release");
+                foreach (var s in new[] { Wizard.Solo.Update.UpdateState.Available, Wizard.Solo.Update.UpdateState.Downloading, Wizard.Solo.Update.UpdateState.Ready, Wizard.Solo.Update.UpdateState.CannotReplace })
+                {
+                    Wizard.Solo.Update.AppUpdater.Fake(s, "1.1.0", 0.42f);
+                    _boot.Context.Screens.Replace(ScreenId.MainMenu);
+                    yield return RunFor(0.8f);
+                    Assert.IsTrue(UpdateBtn().gameObject.activeSelf, s.ToString());
+                    yield return Shot("update-" + s);
+                }
+                Wizard.Solo.Update.AppUpdater.Fake(Wizard.Solo.Update.UpdateState.None, null, 0f);
+                yield return RunFor(0.5f);
+                Assert.IsFalse(UpdateBtn().gameObject.activeSelf, "hidden again: release withdrawn");
+            }
+            finally { UnityEngine.Object.DestroyImmediate(Wizard.Solo.Update.AppUpdater.Current.gameObject); }
+        }
     }
 }

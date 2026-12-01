@@ -21,7 +21,7 @@ namespace Wizard.Solo.Screens.Online
         const float RosterX = 48f, RosterY = 112f, RosterW = 352f, RosterRowH = 152f;
         const float AnvilX = 424f, AnvilY = 112f, AnvilW = 928f, AnvilH = 872f;
         const float RankX = 1376f, RankY = 112f, RankW = 496f, RankH = 872f, RankRowH = 56f;
-        const int RankRows = 12, StorageCells = 16, SacSlots = 5;
+        const int RankRows = 10, StorageCells = 16, SacSlots = 5;
 
         OnlineService _svc;
         int _char = 1;
@@ -192,12 +192,12 @@ namespace Wizard.Solo.Screens.Online
             var tablet = OnlineUi.OnlineImg(content, "frame_tablet", RankX, RankY, RankW, RankH);
             var panel = (tablet ?? UiKit.Panel(Ctx, content, UiPanelKind.Board, RankX, RankY, RankW, RankH)).rectTransform;
             if (tablet == null) UiKit.Bevel(panel);
-            OnlineUi.Img(Ctx, panel, "I-F1", "ranking", 24f, 24f, 32f, 32f);
-            var top = UiKit.Label(Ctx, panel, T(OnlineKeys.ProfileTop), UiFontId.F32, 68f, 18f, RankW - 92f, 44f, UiTheme.Chalk);
-            if (tablet != null) UiKit.DropShadow(top); // 받아 온 돌판은 얼룩진 회색(분필 3.7~4.4:1)이라 먹 그림자로 테를 세운다
+            // 제목은 돌판 윗장식·촛불 아래, 먹색 받침 위 가운데(얼룩진 회색 돌 위 글자는 3.7~4.4:1이었다).
+            UiKit.TextPlate(panel, 112f, 116f, RankW - 224f, 44f, "RankTitlePlate");
+            UiKit.Label(Ctx, panel, T(OnlineKeys.ProfileTop), UiFontId.F24, 112f, 116f, RankW - 224f, 44f, UiTheme.Gold, TextAnchor.MiddleCenter);
             for (int i = 0; i < RankRows; i++)
             {
-                float y = 76f + i * (RankRowH + 4f);
+                float y = 172f + i * (RankRowH + 4f);
                 var row = UiKit.Node(panel, "Rank" + i, 16f, y, RankW - 32f, RankRowH);
                 _rankBg.Add(OnlineUi.Nine(Ctx, row, "S-2503", i < 3 ? "leaderboard_row_top_three" : (i % 2 == 1 ? "leaderboard_row_alternate" : "leaderboard_row"), 0f, 0f, RankW - 32f, RankRowH,
                     i < 3 ? null : (i % 2 == 1 ? null : "normal")));

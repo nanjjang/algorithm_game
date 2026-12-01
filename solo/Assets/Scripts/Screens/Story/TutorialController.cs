@@ -84,8 +84,8 @@ namespace Wizard.Solo.Screens.Story
             return _model.Balloon(CurrentStep, w.Tick, _ctx != null ? _ctx.Names : null, p != null && p.Locked);
         }
 
-        /// <summary>화면 OnEnter. 튜토리얼 방을 열었으면 true, 열지 못해 진짜 판으로 바로 넘어갔으면 false.</summary>
-        public bool Enter(ScreenArgs args, bool openingShown = false)
+        /// <summary>화면 OnEnter. 튜토리얼 방을 열었으면 true, 열지 못해 진짜 판으로 바로 넘어갔으면 false. skipIntro = 도입 대사 없이 이동 단계부터.</summary>
+        public bool Enter(ScreenArgs args, bool skipIntro = false)
         {
             _left = false;
             _running = false;
@@ -102,7 +102,7 @@ namespace Wizard.Solo.Screens.Story
             }
 
             int moveStep = _plan.StepOf(TutorialStepIds.Move);
-            if (openingShown && moveStep > 0) _tutorialCfg.TutorialStep = moveStep;
+            if (skipIntro && moveStep > 0) _tutorialCfg.TutorialStep = moveStep;
             session.StartRun(_tutorialCfg);
             _prevInputScreen = session.InputScreen;
             session.InputScreen = ScreenId.Tutorial;

@@ -79,7 +79,7 @@ namespace Wizard.Solo.Net
             {
                 _rooms.Mailer = mailer;
                 _rooms.RecoveryMailEnabled = true;
-                Debug.Log("[coop-server] recovery mail on");
+                Debug.Log("[coop-server] recovery mail on (email verify, password reset)");
             }
             _last = Time.realtimeSinceStartupAsDouble;
             Debug.Log("[coop-server] listening on port " + _listener.Port + " (protocol " + NetProtocol.Version + ")");
@@ -158,7 +158,7 @@ namespace Wizard.Solo.Net
         [Newtonsoft.Json.JsonProperty("google_client_id")] public string GoogleClientId;
         [Newtonsoft.Json.JsonProperty("google_client_secret")] public string GoogleClientSecret;
         [Newtonsoft.Json.JsonProperty("allow_insecure_auth")] public bool AllowInsecureAuth;
-        /// <summary>복구 메일(Resend). 둘 다 있어야 켜진다. mail_from 예: "이름 &lt;no-reply@도메인&gt;"(도메인은 Resend에서 인증된 것).</summary>
+        /// <summary>이메일 확인·비밀번호 찾기 메일(Resend). 둘 다 있어야 켜진다. mail_from 예: "이름 &lt;no-reply@도메인&gt;"(도메인은 Resend에서 인증된 것).</summary>
         [Newtonsoft.Json.JsonProperty("resend_api_key")] public string ResendApiKey;
         [Newtonsoft.Json.JsonProperty("mail_from")] public string MailFrom;
 

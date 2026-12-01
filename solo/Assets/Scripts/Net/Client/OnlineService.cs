@@ -44,6 +44,13 @@ namespace Wizard.Solo.Net
             r.Byte();
             r.Long();
             s.Profile = NetCodec.ReadProfile(r);
+            try
+            {
+                r.Str(); r.Str(); r.Byte();
+                OnlineAccount.ReadEmailFlags(r, out bool unverified, out _);
+                OnlineAccount.MarkEmail(acct.Id, unverified);
+            }
+            catch (Exception) { }
             return s;
         }
 

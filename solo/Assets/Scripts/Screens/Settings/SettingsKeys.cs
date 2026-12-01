@@ -20,6 +20,8 @@ namespace Wizard.Solo.Screens.Settings
         /// <summary>G24 조각: 되돌리기 확인 본문, 성공·실패 알림.</summary>
         public const string AccountRestoreConfirm = "str.settings.account.restore_confirm",
             AccountRestoreDone = "str.settings.account.restore_done", AccountRestoreFailed = "str.settings.account.restore_failed";
+        public const string AccountEmail = "str.settings.account.email", AccountEmailUnverified = "str.settings.account.email_unverified",
+            AccountEmailVerified = "str.settings.account.email_verified", AccountSendCode = "str.settings.account.send_code";
         public const string CommonClose = "str.common.close", CommonSave = "str.common.save", CommonCancel = "str.common.cancel";
 
         // ---- 키 재설정 (08 12.3절, 02 3.1절)

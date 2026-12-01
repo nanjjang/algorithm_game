@@ -27,6 +27,12 @@ namespace Wizard.Solo.Net
         public bool NeedName;
         /// <summary>복구 코드를 보냈다(RecoveryRequest의 성공) / 비밀번호를 바꿨다(RecoveryConfirm의 성공).</summary>
         public bool CodeSent, PasswordReset;
+        /// <summary>로그인·가입 답: 이메일을 확인해야 한다 / 서버가 확인 메일을 보낼 수 있다.</summary>
+        public bool EmailUnverified, MailOn;
+        /// <summary>이메일 확인: 코드를 보냈다(WaitSeconds = 다시 보낼 수 있을 때까지) / 결과와 남은 횟수.</summary>
+        public bool VerifySent;
+        public AccountStore.VerifyResult? Verify;
+        public int AttemptsLeft;
         public string Ticket, SuggestedName;
         internal INetPipe Pipe;
         public bool Ok => Account != null;
@@ -101,9 +107,10 @@ namespace Wizard.Solo.Net
             var profile = NetCodec.ReadProfile(r);
             string token = r.Str(), email = r.Str();
             var k = (AccountKind)r.Byte();
-            var acct = OnlineAccount.SaveLogin(id, profile, token, email, k);
+            OnlineAccount.ReadEmailFlags(r, out bool unverified, out bool mailOn);
+            var acct = OnlineAccount.SaveLogin(id, profile, token, email, k, unverified);
             if (acct == null) return new AuthResult { Error = AuthError.ServerError };
-            return new AuthResult { Account = acct, Profile = profile };
+            return new AuthResult { Account = acct, Profile = profile, EmailUnverified = unverified, MailOn = mailOn };
         }
 
         static AuthResult Send(IContentDb db, NetWriter m)
@@ -156,6 +163,50 @@ namespace Wizard.Solo.Net
             m.Str(newPassword);
             return Send(db, m);
         });
+
+        /// <summary>내 이메일로 확인 코드를 보내 달라(성공이면 VerifySent, 이미 확인됐으면 Verify = Ok).</summary>
+        public static Task<AuthResult> VerifySend(IContentDb db) => Task.Run(() => SendAuthed(db, new NetWriter(NetMsg.EmailVerifySend)));
+
+        /// <summary>메일로 받은 확인 코드를 보낸다(Verify = 결과).</summary>
+        public static Task<AuthResult> VerifyConfirm(IContentDb db, string code) => Task.Run(() =>
+        {
+            var m = new NetWriter(NetMsg.EmailVerifyConfirm);
+            m.Str(code != null ? code.Trim() : null);
+            return SendAuthed(db, m);
+        });
+
+        /// <summary>이 기기의 로그인 표로 들어간 뒤 하나를 보내고 답을 읽는다.</summary>
+        static AuthResult SendAuthed(IContentDb db, NetWriter m)
+        {
+            var acct = OnlineAccount.Load();
+            if (acct == null) return new AuthResult { Error = AuthError.WrongLogin };
+            var pipe = OnlineServer.Connect(db);
+            if (pipe == null) return new AuthResult { NoServer = true };
+            try
+            {
+                if (!IsSecure(pipe) && !AllowInsecure) return new AuthResult { Error = AuthError.NotSecure };
+                acct.SendLogin(pipe);
+                var data = Wait(pipe, ReplyTimeoutMs, NetMsg.AuthOk, NetMsg.AuthFail);
+                if (data != null && (NetMsg)data[0] == NetMsg.AuthOk)
+                {
+                    pipe.Send(m.ToArray());
+                    data = Wait(pipe, ReplyTimeoutMs, NetMsg.EmailVerifySent, NetMsg.EmailVerifyReply, NetMsg.AuthFail);
+                }
+                if (data == null) return new AuthResult { NoServer = true };
+                var r = new NetReader(data);
+                switch ((NetMsg)r.Byte())
+                {
+                    case NetMsg.EmailVerifySent: return new AuthResult { VerifySent = true, WaitSeconds = r.Int() };
+                    case NetMsg.EmailVerifyReply:
+                        var res = new AuthResult { Verify = (AccountStore.VerifyResult)r.Byte(), AttemptsLeft = r.Int() };
+                        if (res.Verify == AccountStore.VerifyResult.Ok) OnlineAccount.MarkEmail(acct.Id, false);
+                        return res;
+                    default: return new AuthResult { Error = (AuthError)r.Byte(), WaitSeconds = r.Int() };
+                }
+            }
+            catch (Exception) { return new AuthResult { NoServer = true }; }
+            finally { pipe.Close(); }
+        }
 
         /// <summary>브라우저에서 받은 코드를 서버로. 처음 온 Google 사용자면 NeedName(연결을 들고 있다 → GoogleFinish).</summary>
         public static Task<AuthResult> GoogleExchange(IContentDb db, GoogleCode code) => Task.Run(() =>

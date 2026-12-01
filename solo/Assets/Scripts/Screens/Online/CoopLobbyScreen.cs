@@ -56,6 +56,7 @@ namespace Wizard.Solo.Screens.Online
         UiButton _addBot, _removeBot, _start, _leave;
         UImage _resultBanner;
 
+        RectTransform _verifyBar;
         UiLabel _status;
         float _copiedTimer;
         int _picked; // 0 협동, 1 결투, 2 광장
@@ -83,6 +84,11 @@ namespace Wizard.Solo.Screens.Online
             BuildHeader(content);
             BuildOutside(content);
             BuildInside(content);
+            // 이메일 미확인: 확인할 때까지 계속 띄운다(13-ui-flows 3.4).
+            const float VW = 720f;
+            _verifyBar = UiKit.Panel(Ctx, content, UiPanelKind.Recess, (UiScale.RefWidth - VW) * 0.5f, 860f, VW, 64f).rectTransform;
+            OnlineUi.IconText(Ctx, _verifyBar, "I-F2", "warning", T(OnlineKeys.EmailUnverifiedLine), 20f, 0f, VW - 240f, 64f, UiFontId.F16, UiTheme.Amber);
+            UiKit.Button(Ctx, _verifyBar, T(OnlineKeys.EmailSendCode), VW - 216f, 12f, 196f, 40f, OnVerifyEmail, UiButtonStyle.Small, Focus, null, UiFontId.F16);
             _status = UiKit.Label(Ctx, content, string.Empty, UiFontId.F24, OnlineUi.Edge, 1000f, OnlineUi.Span(12), 40f, UiTheme.Amber, TextAnchor.MiddleCenter);
             UiKit.DropShadow(_status);
         }
@@ -339,6 +345,7 @@ namespace Wizard.Solo.Screens.Online
             _gold.SetText(pr != null ? N(pr.Gold) : _model.ProfileLoading ? "…" : "-");
             _rating.SetText(pr != null ? pr.Rating.ToString() : "-");
             foreach (var b in _nav) b.Enabled = !room && acct != null;
+            _verifyBar.gameObject.SetActive(!room && acct != null && acct.EmailUnverified);
         }
 
         void RefreshOutside()
@@ -501,6 +508,13 @@ namespace Wizard.Solo.Screens.Online
             if (_model.Code == null) return;
             GUIUtility.systemCopyBuffer = _model.Code;
             _copiedTimer = 2f;
+        }
+
+        void OnVerifyEmail()
+        {
+            var a = ScreenArgs.From(ScreenId.CoopLobby).With(OnlineLoginScreen.VerifyArg, true);
+            a.OnResult = r => { _model.ReloadAccount(); _model.RefreshProfile(); Refresh(); };
+            Screens?.Push(ScreenId.OnlineLogin, a);
         }
 
         void OnLogout()

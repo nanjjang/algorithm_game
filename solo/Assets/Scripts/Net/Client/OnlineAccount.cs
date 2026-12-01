@@ -20,12 +20,14 @@ namespace Wizard.Solo.Net
         public string Secret;
         public AccountKind Kind;
         public string Email;
+        /// <summary>서버가 "이메일을 아직 확인하지 않았다"고 알렸다(마지막으로 들어갔을 때). 옛 서버·Google·기기 계정이면 false.</summary>
+        public bool EmailUnverified;
 
         /// <summary>로그인 결과를 이 기기에 저장한다(토큰이 있을 때만).</summary>
-        public static OnlineAccount SaveLogin(long id, ServerProfile profile, string token, string email, AccountKind kind)
+        public static OnlineAccount SaveLogin(long id, ServerProfile profile, string token, string email, AccountKind kind, bool emailUnverified = false)
         {
             if (id <= 0 || string.IsNullOrEmpty(token)) return null;
-            var a = new OnlineAccount { Id = id, Name = profile != null ? profile.Name : null, Secret = token, Email = email, Kind = kind };
+            var a = new OnlineAccount { Id = id, Name = profile != null ? profile.Name : null, Secret = token, Email = email, Kind = kind, EmailUnverified = emailUnverified };
             a.Save();
             return a;
         }
@@ -77,6 +79,23 @@ namespace Wizard.Solo.Net
         public static void Forget()
         {
             try { File.Delete(PathOrDefault()); } catch (Exception) { }
+        }
+
+        /// <summary>이 기기에 든 그 계정의 이메일 확인 여부를 고쳐 적는다(그사이 다른 계정으로 바뀌었으면 아무것도 하지 않는다).</summary>
+        public static void MarkEmail(long id, bool unverified)
+        {
+            var a = Load();
+            if (a == null || a.Id != id || a.EmailUnverified == unverified) return;
+            a.EmailUnverified = unverified;
+            try { a.Save(); } catch (Exception) { }
+        }
+
+        /// <summary>AuthOk의 계정 종류 다음 값(이메일 미확인, 서버 메일 켜짐). 옛 서버는 보내지 않는다 → 둘 다 false.</summary>
+        internal static void ReadEmailFlags(NetReader r, out bool unverified, out bool mailOn)
+        {
+            unverified = mailOn = false;
+            try { bool u = r.Bool(); mailOn = r.Bool(); unverified = u; }
+            catch (Exception) { }
         }
 
         static string NewSecret()

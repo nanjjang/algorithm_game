@@ -123,6 +123,75 @@ namespace Wizard.Solo.Tests.PlayMode.Integration
             ((UnityEngine.UI.InputField)f.GetValue(s)).text = text;
         }
 
+        sealed class QaMailer : IRecoveryMailer
+        {
+            public bool Enabled => true;
+            public volatile string LastCode;
+            public bool Send(string to, string subject, string body, out string error)
+            {
+                error = null;
+                LastCode = System.Text.RegularExpressions.Regex.Match(body, @"\d{6}").Value;
+                return true;
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Qa_EmailVerify()
+        {
+            var mail = new QaMailer();
+            lock (_server) { _server.Mailer = mail; _server.RecoveryMailEnabled = true; }
+            var ctx = _boot.Context;
+            ctx.Screens.Replace(ScreenId.MainMenu);
+            yield return RunFor(0.5f);
+            ctx.Screens.Push(ScreenId.CoopLobby, ScreenArgs.From(ScreenId.MainMenu));
+            yield return RunFor(0.8f);
+            CallEnum("SetMode", 1);
+            SetInput("_email", "qa-verify@example.com");
+            SetInput("_name", "확인마법사");
+            SetInput("_password", "qa password 123");
+            SetInput("_password2", "qa password 123");
+            Call("Submit");
+            yield return WaitFor(() => mail.LastCode != null, 10f);
+            yield return RunFor(0.5f);
+            Assert.AreEqual(ScreenId.OnlineLogin, Mgr.Stack.TopScreen.Id, "verify board after signup");
+            yield return Shot("verify-01-sent");
+            string code = mail.LastCode;
+            SetInput("_code", code == "000000" ? "111111" : "000000");
+            Call("Submit");
+            yield return RunFor(1f);
+            yield return Shot("verify-02-wrong");
+            Mgr.Dispatch(MenuKey.Back);
+            yield return RunFor(0.5f);
+            yield return Shot("verify-03-later");
+            Mgr.Dispatch(MenuKey.Confirm);
+            yield return WaitFor(() => Mgr.Stack.TopScreen.Id == ScreenId.CoopLobby, 5f);
+            yield return RunFor(1.5f);
+            Assert.AreEqual(ScreenId.CoopLobby, Mgr.Stack.TopScreen.Id);
+            yield return Shot("verify-04-hub");
+            ctx.Screens.Pop();
+            yield return RunFor(2.5f);
+            Assert.AreEqual(ScreenId.MainMenu, Mgr.Stack.TopScreen.Id);
+            yield return Shot("verify-05-menu");
+            ctx.Screens.Push(ScreenId.Settings, ScreenArgs.From(ScreenId.MainMenu));
+            yield return RunFor(0.5f);
+            Call("SelectCategory", 5);
+            yield return RunFor(0.5f);
+            yield return Shot("verify-06-settings");
+            ctx.Screens.Pop();
+            yield return RunFor(0.3f);
+            Call("OpenVerify");
+            yield return RunFor(1f);
+            Assert.AreEqual(ScreenId.OnlineLogin, Mgr.Stack.TopScreen.Id);
+            yield return Shot("verify-07-from-menu");
+            SetInput("_code", code);
+            Call("Submit");
+            yield return WaitFor(() => Mgr.Stack.TopScreen.Id == ScreenId.MainMenu, 10f);
+            Assert.AreEqual(ScreenId.MainMenu, Mgr.Stack.TopScreen.Id);
+            Assert.IsFalse(OnlineAccount.Load().EmailUnverified);
+            yield return RunFor(0.5f);
+            yield return Shot("verify-08-done");
+        }
+
         [UnityTest]
         public IEnumerator Qa_OnlineScreens()
         {

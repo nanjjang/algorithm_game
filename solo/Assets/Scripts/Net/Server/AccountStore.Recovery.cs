@@ -6,7 +6,7 @@ namespace Wizard.Solo.Net
 {
     // 비밀번호 찾기(복구 메일). 6자리 코드를 이메일로 보내고, 코드로 새 비밀번호를 정한다.
     // 코드는 메모리에만 둔다(해시로, 서버를 다시 켜면 사라진다 — 15분짜리라 괜찮다). 요청 간격·횟수와 맞히기 횟수를 제한한다.
-    // 없는 이메일도 같은 제한과 같은 답을 받는다(계정이 있는지 알아내지 못하게).
+    // 없는 이메일·확인하지 않은 이메일도 같은 제한과 같은 답을 받는다(계정이 있는지 알아내지 못하게).
     public sealed partial class AccountStore
     {
         public const int RecoveryCodeMinutes = 15, RecoveryCooldownSeconds = 60, RecoveryPerHour = 5, RecoveryMaxAttempts = 5;
@@ -40,7 +40,7 @@ namespace Wizard.Solo.Net
             return 0;
         }
 
-        /// <summary>요청을 센다(계정이 없어도 센다). 계정이 있으면 새 코드(6자리)를 만들어 돌려주고, 없으면 null.</summary>
+        /// <summary>요청을 센다(계정이 없어도 센다). 보낼 수 있는 계정이면 새 코드(6자리)를 만들어 돌려주고, 없거나 이메일을 확인하지 않았으면 null.</summary>
         public string BeginRecovery(string email, long nowTicks)
         {
             if (email == null) return null;
@@ -49,7 +49,7 @@ namespace Wizard.Solo.Net
             st.LastRequestTicks = nowTicks;
             st.HourRequests.Add(nowTicks);
             var rec = FindByEmail(email);
-            if (rec == null || string.IsNullOrEmpty(rec.PwHash)) { st.CodeHash = null; return null; }
+            if (!CanRecover(rec)) { st.CodeHash = null; return null; }
             var b = new byte[4];
             using (var rng = RandomNumberGenerator.Create()) rng.GetBytes(b);
             string code = (BitConverter.ToUInt32(b, 0) % 1000000u).ToString("D6");
@@ -78,6 +78,8 @@ namespace Wizard.Solo.Net
             rec.PwHash = pwHash;
             rec.PwIter = PasswordIterations;
             rec.Sessions?.Clear();
+            rec.EmailVerified = true; // 그 주소로 간 코드를 넣었으니 주소가 확인된 것이다
+            _verify.Remove(rec.Id);
             Touch(rec.Id);
             Save();
             ClearThrottle(rec.Email);

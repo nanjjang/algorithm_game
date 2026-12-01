@@ -23,7 +23,11 @@ namespace Wizard.Solo.Screens.Settings
         /// <summary>계정(오프라인): [저장 파일 되돌리기].</summary>
         RestoreSave = 5,
         /// <summary>[힌트 다시 보기]: 본 문맥 힌트 표시를 지운다(Screens/Hints.HintBook.ResetAll).</summary>
-        ResetHints = 6
+        ResetHints = 6,
+        /// <summary>계정: 온라인 이메일 계정의 주소와 확인 여부.</summary>
+        Email = 7,
+        /// <summary>계정: [확인 코드 보내기](이메일 미확인일 때).</summary>
+        EmailVerify = 8
     }
 
     /// <summary>옵션 줄의 위젯 꼴(OptionSpec의 꼴 그대로).</summary>
@@ -75,7 +79,7 @@ namespace Wizard.Solo.Screens.Settings
         }
 
         /// <summary>그 분류의 줄. 옵션 줄 = 표 순서, 해상도 줄은 창·전체 화면 줄 바로 뒤.</summary>
-        public static List<SettingsRow> Rows(string category)
+        public static List<SettingsRow> Rows(string category, Wizard.Solo.Net.OnlineAccount online = null)
         {
             var rows = new List<SettingsRow>();
             var all = SettingsOptions.All;
@@ -102,6 +106,12 @@ namespace Wizard.Solo.Screens.Settings
                 rows.Add(new SettingsRow { Kind = SettingsRowKind.Note, NameKey = SettingsKeys.TraceNote });
             if (category == CatAccount)
             {
+                // 온라인 이메일 계정으로 들어와 있으면(13-ui-flows 3.4): 주소와 확인 여부, 미확인이면 [확인 코드 보내기].
+                if (online != null && online.Kind == Wizard.Solo.Net.AccountKind.Email)
+                {
+                    rows.Add(new SettingsRow { Kind = SettingsRowKind.Email, NameKey = SettingsKeys.AccountEmail });
+                    if (online.EmailUnverified) rows.Add(new SettingsRow { Kind = SettingsRowKind.EmailVerify, NameKey = Wizard.Solo.Screens.Online.OnlineKeys.EmailUnverifiedTag, DescKey = Wizard.Solo.Screens.Online.OnlineKeys.EmailUnverifiedLine });
+                }
                 rows.Add(new SettingsRow { Kind = SettingsRowKind.SavePath, NameKey = SettingsKeys.AccountSavePath, DescKey = DescKey("save_path") });
                 rows.Add(new SettingsRow
                 {

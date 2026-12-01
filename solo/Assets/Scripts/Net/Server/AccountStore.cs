@@ -103,8 +103,9 @@ namespace Wizard.Solo.Net
         public string Name;
         public string Salt;
         public string SecretHash;
-        /// <summary>이메일 계정: 가입한 주소(보이는 꼴 그대로, 없으면 null). 확인 메일은 아직 보내지 않는다(복구 메일 꺼짐).</summary>
+        /// <summary>이메일 계정: 가입한 주소(보이는 꼴 그대로, 없으면 null).</summary>
         public string Email;
+        /// <summary>그 주소를 확인했다(메일로 받은 코드). 확인 전에도 로그인·플레이는 된다.</summary>
         public bool EmailVerified;
         /// <summary>비밀번호: 소금 친 PBKDF2-SHA256(반복 PwIter번). 비밀번호 자체는 저장하지 않는다.</summary>
         public string PwSalt, PwHash;

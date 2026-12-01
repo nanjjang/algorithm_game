@@ -101,6 +101,7 @@ namespace Wizard.Solo.Net
             rec.PwSalt = pwSalt;
             rec.PwHash = pwHash;
             rec.PwIter = PasswordIterations;
+            X(rec.Profile).EmailVerifyRule = true;
             Add(rec);
             Save();
             return SignupResult.Ok;
